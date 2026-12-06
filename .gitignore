@@ -1,0 +1,32 @@
+# Build outputs
+bin/
+obj/
+dist/
+*.user
+*.suo
+*.cache
+.vs/
+
+# Node / Vite
+node_modules/
+npm-debug.log*
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Generated bake-off artifacts (reproducible via scripts)
+tests/Fidelity/results/
+
+# Secrets & Certificates (NEVER commit)
+client_secret*.json
+*credentials*.json
+*.pfx
+*.snk
+.env
+.env.*
+
+# OS
+.DS_Store
+Thumbs.db

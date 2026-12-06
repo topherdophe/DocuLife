@@ -1,0 +1,40 @@
+<Window
+    x:Class="ShellSpike.WinUI.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Phase 0 Shell Spike — Offline Docs Editor">
+
+    <Grid Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition x:Name="ToolbarRow" Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <StackPanel x:Name="TopChrome" Grid.Row="0" Orientation="Horizontal" Spacing="8" Padding="8">
+            <Button Content="Toggle Split View" Click="OnToggleSplitView" />
+            <Button Content="Mini Window (CompactOverlay)" Click="OnToggleMiniWindow" />
+            <Button Content="Keep On Top" Click="OnToggleAlwaysOnTop" />
+            <Button Content="Focus Mode" Click="OnToggleFocusMode" />
+            <TextBlock x:Name="StatusText" VerticalAlignment="Center" Margin="12,0,0,0" Text="Ready (Offline Local Host)" />
+        </StackPanel>
+
+        <TabView x:Name="MainTabs" Grid.Row="1" IsAddTabButtonVisible="True" AddTabButtonClick="OnAddTab">
+            <TabViewItem Header="Document 1 (Split Workspace)" IsClosable="False">
+                <Grid x:Name="SplitGrid">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition x:Name="SplitterCol" Width="6" />
+                        <ColumnDefinition x:Name="RightPaneCol" Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <WebView2 x:Name="LeftEditor" Grid.Column="0" />
+                    <Border Grid.Column="1" Background="#CBD5E1" />
+                    <WebView2 x:Name="RightEditor" Grid.Column="2" />
+                </Grid>
+            </TabViewItem>
+            <TabViewItem Header="Document 2 (Background Tab)" IsClosable="True">
+                <TextBlock Margin="24" Text="Second tab verifies WinUI 3 TabView multi-document switching." />
+            </TabViewItem>
+        </TabView>
+    </Grid>
+</Window>
