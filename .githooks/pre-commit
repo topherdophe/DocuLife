@@ -1,0 +1,12 @@
+#!/bin/sh
+set -e
+DOTNET_BIN="dotnet"
+if [ -x "$LOCALAPPDATA/Microsoft/dotnet/dotnet.exe" ]; then
+  DOTNET_BIN="$LOCALAPPDATA/Microsoft/dotnet/dotnet.exe"
+fi
+
+echo "[pre-commit] Checking code formatting..."
+"$DOTNET_BIN" format DocuLife.sln --verify-no-changes --verbosity minimal
+
+echo "[pre-commit] Running fast unit tests..."
+"$DOTNET_BIN" test DocuLife.sln --filter "Category!=Integration" --verbosity minimal

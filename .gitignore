@@ -23,7 +23,10 @@ tests/Fidelity/results/
 client_secret*.json
 *credentials*.json
 *.pfx
+*.cer
 *.snk
+*.msix
+packaging/msix/out/
 .env
 .env.*
 

@@ -1,0 +1,15 @@
+﻿<Window x:Class="DocuLife.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="DocuLife — Offline Docs Editor"
+        Width="1180" Height="760"
+        WindowStartupLocation="CenterScreen">
+    <Grid Margin="24">
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="560">
+            <TextBlock Text="DocuLife" FontSize="28" FontWeight="SemiBold" Margin="0,0,0,8" />
+            <TextBlock x:Name="StatusText" FontSize="14" TextWrapping="Wrap" Margin="0,0,0,16" />
+            <TextBlock Text="Phase 1 Foundation: DI, Serilog, SQLite Index, Settings, CI &amp; MSIX Ready."
+                       Opacity="0.7" FontSize="12" />
+        </StackPanel>
+    </Grid>
+</Window>
