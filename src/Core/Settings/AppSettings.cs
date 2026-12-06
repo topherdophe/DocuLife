@@ -17,6 +17,15 @@ public sealed record AppSettings
     public bool ReopenTabsOnStartup { get; init; } = true;
     public int MaxOpenTabs { get; init; } = 20;
     public string? DefaultExportDirectory { get; init; }
+    public DateTimeOffset? FirstLaunchUtc { get; init; }
+    public bool IsLicensed { get; init; }
+    public string? LicenseReceipt { get; init; }
+    public IReadOnlyList<string> LastOpenTabPaths { get; init; } = [];
+    public double? WindowLeft { get; init; }
+    public double? WindowTop { get; init; }
+    public double? WindowWidth { get; init; }
+    public double? WindowHeight { get; init; }
+    public bool IsWindowMaximized { get; init; }
 }
 
 public interface ISettingsStore
@@ -33,6 +42,7 @@ public sealed class JsonSettingsStore : ISettingsStore
     };
 
     private readonly string _settingsPath;
+    private readonly Lock _sync = new();
 
     public JsonSettingsStore(AppPaths paths)
     {
@@ -41,26 +51,42 @@ public sealed class JsonSettingsStore : ISettingsStore
 
     public AppSettings Load()
     {
-        if (!File.Exists(_settingsPath))
+        lock (_sync)
         {
-            return new AppSettings();
-        }
+            if (!File.Exists(_settingsPath))
+            {
+                return new AppSettings();
+            }
 
-        string json = File.ReadAllText(_settingsPath);
-        return JsonSerializer.Deserialize<AppSettings>(json, SerializerOptions) ?? new AppSettings();
+            string json = File.ReadAllText(_settingsPath);
+            var loaded = JsonSerializer.Deserialize<AppSettings>(json, SerializerOptions);
+            if (loaded is null)
+            {
+                return new AppSettings();
+            }
+
+            return loaded.LastOpenTabPaths is null
+                ? loaded with { LastOpenTabPaths = [] }
+                : loaded;
+        }
     }
 
     public void Save(AppSettings settings)
     {
-        string? dir = Path.GetDirectoryName(_settingsPath);
-        if (!string.IsNullOrWhiteSpace(dir))
-        {
-            Directory.CreateDirectory(dir);
-        }
+        ArgumentNullException.ThrowIfNull(settings);
 
-        string tempPath = _settingsPath + ".tmp";
-        string json = JsonSerializer.Serialize(settings, SerializerOptions);
-        File.WriteAllText(tempPath, json);
-        File.Move(tempPath, _settingsPath, overwrite: true);
+        lock (_sync)
+        {
+            string? dir = Path.GetDirectoryName(_settingsPath);
+            if (!string.IsNullOrWhiteSpace(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            string tempPath = _settingsPath + ".tmp";
+            string json = JsonSerializer.Serialize(settings, SerializerOptions);
+            File.WriteAllText(tempPath, json);
+            File.Move(tempPath, _settingsPath, overwrite: true);
+        }
     }
 }

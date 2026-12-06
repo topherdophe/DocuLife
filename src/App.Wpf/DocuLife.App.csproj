@@ -22,4 +22,25 @@
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
   </PropertyGroup>
 
+  <Target Name="BuildAndAttachWebAssets" BeforeTargets="AssignTargetPaths">
+    <PropertyGroup>
+      <_EditorWebDir>$(MSBuildProjectDirectory)\..\Editor.Web</_EditorWebDir>
+    </PropertyGroup>
+    <Exec Command="npm ci"
+          WorkingDirectory="$(_EditorWebDir)"
+          Condition="!Exists('$(_EditorWebDir)\node_modules')" />
+    <Exec Command="npm run build"
+          WorkingDirectory="$(_EditorWebDir)"
+          Condition="!Exists('$(_EditorWebDir)\dist\index.html')" />
+    <ItemGroup>
+      <_BuiltWebAsset Include="$(_EditorWebDir)\dist\**\*" />
+      <Content Include="@(_BuiltWebAsset)">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+        <Link>WebAssets\%(RecursiveDir)%(Filename)%(Extension)</Link>
+        <TargetPath>WebAssets\%(RecursiveDir)%(Filename)%(Extension)</TargetPath>
+      </Content>
+    </ItemGroup>
+  </Target>
+
 </Project>

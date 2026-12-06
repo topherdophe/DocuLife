@@ -1,0 +1,80 @@
+<Window x:Class="DocuLife.App.Views.VersionHistoryDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Version History — DocuLife"
+        Width="620"
+        Height="440"
+        MinWidth="480"
+        MinHeight="340"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        AutomationProperties.AutomationId="VersionHistoryDialogWindow"
+        AutomationProperties.Name="Version History">
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="0,0,0,12">
+            <TextBlock x:Name="DocumentTitleText"
+                       FontSize="16"
+                       FontWeight="SemiBold"
+                       AutomationProperties.AutomationId="VersionHistoryDocTitle" />
+            <TextBlock Text="Local snapshots created on manual Save, PreSyncPull, and PreRestore (up to 20 kept)."
+                       FontSize="12"
+                       Opacity="0.75"
+                       Margin="0,4,0,0"
+                       TextWrapping="Wrap" />
+        </StackPanel>
+
+        <ListView x:Name="VersionsList"
+                  Grid.Row="1"
+                  SelectionMode="Single"
+                  SelectionChanged="OnSelectionChanged"
+                  AutomationProperties.AutomationId="VersionHistoryList"
+                  AutomationProperties.Name="Saved Versions">
+            <ListView.View>
+                <GridView>
+                    <GridViewColumn Header="Saved (Local Time)" Width="180" DisplayMemberBinding="{Binding SavedLocalDisplay}" />
+                    <GridViewColumn Header="Reason" Width="130" DisplayMemberBinding="{Binding Reason}" />
+                    <GridViewColumn Header="Size" Width="90" DisplayMemberBinding="{Binding SizeDisplay}" />
+                    <GridViewColumn Header="SHA-256" Width="150" DisplayMemberBinding="{Binding ShaShort}" />
+                </GridView>
+            </ListView.View>
+        </ListView>
+
+        <TextBlock x:Name="EmptyStateText"
+                   Grid.Row="1"
+                   Text="No saved versions yet. Press Ctrl+S to save a snapshot."
+                   HorizontalAlignment="Center"
+                   VerticalAlignment="Center"
+                   Opacity="0.7"
+                   Visibility="Collapsed"
+                   AutomationProperties.AutomationId="VersionHistoryEmptyText" />
+
+        <StackPanel Grid.Row="2"
+                    Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    Margin="0,16,0,0">
+            <Button x:Name="RestoreButton"
+                    Content="Restore Selected Version"
+                    IsEnabled="False"
+                    Padding="14,6"
+                    Margin="0,0,8,0"
+                    Click="OnRestoreClick"
+                    AutomationProperties.AutomationId="RestoreVersionButton"
+                    AutomationProperties.Name="Restore Selected Version"
+                    ToolTip="Restore the selected version (saves a PreRestore backup of the current file)" />
+            <Button x:Name="CloseButton"
+                    Content="Close"
+                    IsCancel="True"
+                    MinWidth="88"
+                    Padding="14,6"
+                    AutomationProperties.AutomationId="CloseVersionHistoryButton"
+                    AutomationProperties.Name="Close Version History"
+                    ToolTip="Close version history" />
+        </StackPanel>
+    </Grid>
+</Window>

@@ -2,14 +2,833 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="DocuLife — Offline Docs Editor"
-        Width="1180" Height="760"
-        WindowStartupLocation="CenterScreen">
-    <Grid Margin="24">
-        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="560">
-            <TextBlock Text="DocuLife" FontSize="28" FontWeight="SemiBold" Margin="0,0,0,8" />
-            <TextBlock x:Name="StatusText" FontSize="14" TextWrapping="Wrap" Margin="0,0,0,16" />
-            <TextBlock Text="Phase 1 Foundation: DI, Serilog, SQLite Index, Settings, CI &amp; MSIX Ready."
-                       Opacity="0.7" FontSize="12" />
+        Width="1240"
+        Height="800"
+        MinWidth="380"
+        MinHeight="320"
+        AllowDrop="True"
+        WindowStartupLocation="CenterScreen"
+        PreviewKeyDown="OnWindowPreviewKeyDown"
+        DragOver="OnWindowDragOver"
+        Drop="OnWindowDrop"
+        Deactivated="OnWindowDeactivated"
+        Closing="OnWindowClosing"
+        AutomationProperties.AutomationId="DocuLifeMainWindow"
+        AutomationProperties.Name="DocuLife Offline Docs Editor">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Top Chrome (hidden in Focus Mode) -->
+        <StackPanel x:Name="TopChrome" Grid.Row="0">
+            <!-- Primary Toolbar -->
+            <Border Padding="8,6"
+                    BorderThickness="0,0,0,1"
+                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
+                <WrapPanel x:Name="MainToolbar"
+                           Orientation="Horizontal"
+                           KeyboardNavigation.TabNavigation="Continue">
+                    <Button x:Name="HomeButton"
+                            Content="Home"
+                            Padding="10,5"
+                            Margin="0,0,4,2"
+                            Click="OnHomeClick"
+                            AutomationProperties.AutomationId="HomeButton"
+                            AutomationProperties.Name="Home"
+                            ToolTip="Show Home view (Recent &amp; Favorites)" />
+                    <Button x:Name="NewDocButton"
+                            Content="New"
+                            Padding="10,5"
+                            Margin="0,0,4,2"
+                            Click="OnNewDocumentClick"
+                            AutomationProperties.AutomationId="NewDocButton"
+                            AutomationProperties.Name="New Document"
+                            ToolTip="New Blank Document (Ctrl+N)" />
+                    <Button x:Name="OpenDocButton"
+                            Content="Open"
+                            Padding="10,5"
+                            Margin="0,0,4,2"
+                            Click="OnOpenDocumentClick"
+                            AutomationProperties.AutomationId="OpenDocButton"
+                            AutomationProperties.Name="Open Document"
+                            ToolTip="Open Document (Ctrl+O)" />
+                    <Button x:Name="SaveDocButton"
+                            Content="Save"
+                            Padding="10,5"
+                            Margin="0,0,4,2"
+                            Click="OnSaveDocumentClick"
+                            AutomationProperties.AutomationId="SaveDocButton"
+                            AutomationProperties.Name="Save"
+                            ToolTip="Save Document (Ctrl+S)" />
+                    <Button x:Name="SaveAsButton"
+                            Content="Save As"
+                            Padding="10,5"
+                            Margin="0,0,8,2"
+                            Click="OnSaveAsDocumentClick"
+                            AutomationProperties.AutomationId="SaveAsButton"
+                            AutomationProperties.Name="Save As"
+                            ToolTip="Save Document As (Ctrl+Shift+S)" />
+
+                    <Separator Style="{StaticResource {x:Static ToolBar.SeparatorStyleKey}}" Margin="2,2,8,2" />
+
+                    <Button x:Name="UndoButton"
+                            Content="Undo"
+                            Padding="8,5"
+                            Margin="0,0,4,2"
+                            Click="OnUndoClick"
+                            AutomationProperties.AutomationId="UndoButton"
+                            AutomationProperties.Name="Undo"
+                            ToolTip="Undo (Ctrl+Z)" />
+                    <Button x:Name="RedoButton"
+                            Content="Redo"
+                            Padding="8,5"
+                            Margin="0,0,4,2"
+                            Click="OnRedoClick"
+                            AutomationProperties.AutomationId="RedoButton"
+                            AutomationProperties.Name="Redo"
+                            ToolTip="Redo (Ctrl+Y)" />
+                    <Button x:Name="FindReplaceButton"
+                            Content="Find / Replace"
+                            Padding="10,5"
+                            Margin="0,0,4,2"
+                            Click="OnToggleFindReplaceClick"
+                            AutomationProperties.AutomationId="FindReplaceButton"
+                            AutomationProperties.Name="Find and Replace"
+                            ToolTip="Find and Replace (Ctrl+F / Ctrl+H)" />
+                    <Button x:Name="VersionHistoryButton"
+                            Content="History"
+                            Padding="10,5"
+                            Margin="0,0,4,2"
+                            Click="OnVersionHistoryClick"
+                            AutomationProperties.AutomationId="VersionHistoryButton"
+                            AutomationProperties.Name="Version History"
+                            ToolTip="View and restore saved document versions" />
+                    <Button x:Name="PrintButton"
+                            Content="Print"
+                            Padding="10,5"
+                            Margin="0,0,4,2"
+                            Click="OnPrintClick"
+                            AutomationProperties.AutomationId="PrintButton"
+                            AutomationProperties.Name="Print"
+                            ToolTip="Print Document (Ctrl+P)" />
+                    <Button x:Name="ExportPdfButton"
+                            Content="Export PDF"
+                            Padding="10,5"
+                            Margin="0,0,8,2"
+                            Click="OnExportPdfClick"
+                            AutomationProperties.AutomationId="ExportPdfButton"
+                            AutomationProperties.Name="Export PDF"
+                            ToolTip="Export active document as PDF" />
+
+                    <Separator Style="{StaticResource {x:Static ToolBar.SeparatorStyleKey}}" Margin="2,2,8,2" />
+
+                    <ToggleButton x:Name="SplitViewButton"
+                                  Content="Split View"
+                                  Padding="10,5"
+                                  Margin="0,0,4,2"
+                                  Checked="OnSplitViewChecked"
+                                  Unchecked="OnSplitViewUnchecked"
+                                  AutomationProperties.AutomationId="SplitViewButton"
+                                  AutomationProperties.Name="Split View"
+                                  ToolTip="Toggle Side-by-Side Split View (Ctrl+\)" />
+                    <ToggleButton x:Name="MiniWindowButton"
+                                  Content="Mini Window"
+                                  Padding="10,5"
+                                  Margin="0,0,4,2"
+                                  Checked="OnMiniWindowChecked"
+                                  Unchecked="OnMiniWindowUnchecked"
+                                  AutomationProperties.AutomationId="MiniWindowButton"
+                                  AutomationProperties.Name="Mini Window"
+                                  ToolTip="Toggle Always-on-Top Mini Window (Ctrl+Shift+M)" />
+                    <ToggleButton x:Name="KeepOnTopButton"
+                                  Content="Keep on Top"
+                                  Padding="10,5"
+                                  Margin="0,0,4,2"
+                                  Checked="OnKeepOnTopChecked"
+                                  Unchecked="OnKeepOnTopUnchecked"
+                                  AutomationProperties.AutomationId="KeepOnTopButton"
+                                  AutomationProperties.Name="Keep on Top"
+                                  ToolTip="Keep window above other windows" />
+                    <ToggleButton x:Name="FocusModeButton"
+                                  Content="Focus Mode"
+                                  Padding="10,5"
+                                  Margin="0,0,4,2"
+                                  Checked="OnFocusModeChecked"
+                                  Unchecked="OnFocusModeUnchecked"
+                                  AutomationProperties.AutomationId="FocusModeButton"
+                                  AutomationProperties.Name="Focus Mode"
+                                  ToolTip="Distraction-free Focus Mode (Ctrl+Shift+F, Esc to exit)" />
+                    <ToggleButton x:Name="FullScreenButton"
+                                  Content="Full Screen"
+                                  Padding="10,5"
+                                  Margin="0,0,8,2"
+                                  Checked="OnFullScreenChecked"
+                                  Unchecked="OnFullScreenUnchecked"
+                                  AutomationProperties.AutomationId="FullScreenButton"
+                                  AutomationProperties.Name="Full Screen"
+                                  ToolTip="Toggle Full Screen (F11)" />
+
+                    <ComboBox x:Name="ThemeSelector"
+                              Width="104"
+                              Margin="0,0,6,2"
+                              VerticalAlignment="Center"
+                              SelectionChanged="OnThemeSelectionChanged"
+                              AutomationProperties.AutomationId="ThemeSelector"
+                              AutomationProperties.Name="Theme Selector"
+                              ToolTip="Switch application theme (System / Light / Dark)">
+                        <ComboBoxItem Content="System" Tag="System" />
+                        <ComboBoxItem Content="Light" Tag="Light" />
+                        <ComboBoxItem Content="Dark" Tag="Dark" />
+                    </ComboBox>
+
+                    <Button x:Name="SettingsButton"
+                            Content="Settings"
+                            Padding="10,5"
+                            Margin="0,0,0,2"
+                            Click="OnOpenSettingsClick"
+                            AutomationProperties.AutomationId="SettingsButton"
+                            AutomationProperties.Name="Settings"
+                            ToolTip="Open DocuLife Settings" />
+                </WrapPanel>
+            </Border>
+
+            <!-- Document Tab Strip -->
+            <Border x:Name="TabStripRow"
+                    Padding="8,4"
+                    BorderThickness="0,0,0,1"
+                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                    AutomationProperties.AutomationId="DocumentTabStrip"
+                    AutomationProperties.Name="Open Document Tabs">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <ToggleButton x:Name="HomeTabButton"
+                                  Grid.Column="0"
+                                  Content="Home"
+                                  Padding="12,4"
+                                  Margin="0,0,6,0"
+                                  IsChecked="True"
+                                  Checked="OnHomeTabChecked"
+                                  Unchecked="OnHomeTabUnchecked"
+                                  AutomationProperties.AutomationId="HomeTabButton"
+                                  AutomationProperties.Name="Home Tab"
+                                  ToolTip="Switch to Home view" />
+
+                    <ScrollViewer Grid.Column="1"
+                                  HorizontalScrollBarVisibility="Auto"
+                                  VerticalScrollBarVisibility="Disabled">
+                        <ItemsControl x:Name="TabsItemsControl">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Margin="0,0,4,0"
+                                            CornerRadius="4"
+                                            BorderThickness="1"
+                                            Padding="4,2">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+                                                <Setter Property="Opacity" Value="0.82" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                                                        <Setter Property="BorderThickness" Value="1.5" />
+                                                        <Setter Property="Opacity" Value="1.0" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Button Content="{Binding TabHeaderText}"
+                                                    Padding="8,2"
+                                                    BorderThickness="0"
+                                                    Background="Transparent"
+                                                    Tag="{Binding}"
+                                                    Click="OnTabSelectClick"
+                                                    ToolTip="{Binding ToolTipPath}"
+                                                    AutomationProperties.AutomationId="{Binding TabAutomationId}"
+                                                    AutomationProperties.Name="{Binding TabHeaderText}" />
+                                            <Button Content="×"
+                                                    Padding="6,2"
+                                                    Margin="2,0,0,0"
+                                                    BorderThickness="0"
+                                                    Background="Transparent"
+                                                    Tag="{Binding}"
+                                                    Click="OnTabCloseClick"
+                                                    ToolTip="Close Tab (Ctrl+W)"
+                                                    AutomationProperties.AutomationId="{Binding CloseTabAutomationId}"
+                                                    AutomationProperties.Name="{Binding CloseButtonAutomationName}" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+
+            <!-- Trial Expired Banner -->
+            <Border x:Name="TrialBanner"
+                    Visibility="Collapsed"
+                    Padding="12,8"
+                    BorderThickness="0,0,0,1"
+                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                    Background="#33D97706"
+                    AutomationProperties.AutomationId="TrialBanner"
+                    AutomationProperties.Name="Trial Expired Read-Only Banner">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Your 7-day free trial has expired. Editing is disabled, while viewing and exporting remain available."
+                               VerticalAlignment="Center"
+                               TextWrapping="Wrap"
+                               FontWeight="SemiBold" />
+                    <Button x:Name="TrialActivateButton"
+                            Grid.Column="1"
+                            Content="Activate License"
+                            Padding="12,4"
+                            Margin="12,0,0,0"
+                            Click="OnOpenSettingsClick"
+                            AutomationProperties.AutomationId="TrialActivateButton"
+                            AutomationProperties.Name="Activate License"
+                            ToolTip="Open Settings to activate your DocuLife license" />
+                </Grid>
+            </Border>
+
+            <!-- General / .gdoc Notification Banner -->
+            <Border x:Name="NotificationBanner"
+                    Visibility="Collapsed"
+                    Padding="12,8"
+                    BorderThickness="0,0,0,1"
+                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                    Background="#222563EB"
+                    AutomationProperties.AutomationId="NotificationBanner"
+                    AutomationProperties.Name="Notification Banner">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="NotificationBannerText"
+                               VerticalAlignment="Center"
+                               TextWrapping="Wrap"
+                               AutomationProperties.AutomationId="NotificationBannerText" />
+                    <Button x:Name="NotificationActionButton"
+                            Grid.Column="1"
+                            Visibility="Collapsed"
+                            Padding="10,4"
+                            Margin="12,0,0,0"
+                            Click="OnNotificationActionClick"
+                            AutomationProperties.AutomationId="NotificationActionButton" />
+                    <Button x:Name="DismissNotificationButton"
+                            Grid.Column="2"
+                            Content="Dismiss"
+                            Padding="10,4"
+                            Margin="8,0,0,0"
+                            Click="OnDismissNotificationClick"
+                            AutomationProperties.AutomationId="DismissNotificationButton"
+                            AutomationProperties.Name="Dismiss Notification" />
+                </Grid>
+            </Border>
+
+            <!-- Find & Replace Bar -->
+            <Border x:Name="FindReplaceBar"
+                    Visibility="Collapsed"
+                    Padding="10,6"
+                    BorderThickness="0,0,0,1"
+                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                    AutomationProperties.AutomationId="FindReplaceBar"
+                    AutomationProperties.Name="Find and Replace Bar">
+                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBox x:Name="FindTextBox"
+                             Width="190"
+                             Margin="0,0,6,2"
+                             VerticalContentAlignment="Center"
+                             KeyDown="OnFindTextBoxKeyDown"
+                             AutomationProperties.AutomationId="FindTextBox"
+                             AutomationProperties.Name="Find text"
+                             ToolTip="Text to find (Enter for next match)" />
+                    <Button x:Name="FindExecuteButton"
+                            Content="Find"
+                            Padding="10,4"
+                            Margin="0,0,4,2"
+                            Click="OnFindExecuteClick"
+                            AutomationProperties.AutomationId="FindExecuteButton"
+                            AutomationProperties.Name="Find" />
+                    <Button x:Name="FindPrevButton"
+                            Content="Prev"
+                            Padding="8,4"
+                            Margin="0,0,4,2"
+                            Click="OnFindPrevClick"
+                            AutomationProperties.AutomationId="FindPrevButton"
+                            AutomationProperties.Name="Previous match" />
+                    <Button x:Name="FindNextButton"
+                            Content="Next"
+                            Padding="8,4"
+                            Margin="0,0,8,2"
+                            Click="OnFindNextClick"
+                            AutomationProperties.AutomationId="FindNextButton"
+                            AutomationProperties.Name="Next match" />
+                    <TextBlock x:Name="FindMatchCountText"
+                               Text="0 matches"
+                               VerticalAlignment="Center"
+                               Margin="0,0,10,2"
+                               MinWidth="75"
+                               AutomationProperties.AutomationId="FindMatchCountText" />
+                    <CheckBox x:Name="FindMatchCaseToggle"
+                              Content="Match case"
+                              VerticalAlignment="Center"
+                              Margin="0,0,8,2"
+                              AutomationProperties.AutomationId="FindMatchCaseToggle"
+                              AutomationProperties.Name="Match case" />
+                    <CheckBox x:Name="FindWholeWordToggle"
+                              Content="Whole word"
+                              VerticalAlignment="Center"
+                              Margin="0,0,12,2"
+                              AutomationProperties.AutomationId="FindWholeWordToggle"
+                              AutomationProperties.Name="Whole word" />
+
+                    <TextBox x:Name="ReplaceTextBox"
+                             Width="170"
+                             Margin="0,0,6,2"
+                             VerticalContentAlignment="Center"
+                             AutomationProperties.AutomationId="ReplaceTextBox"
+                             AutomationProperties.Name="Replace text"
+                             ToolTip="Replacement text" />
+                    <Button x:Name="ReplaceCurrentButton"
+                            Content="Replace"
+                            Padding="10,4"
+                            Margin="0,0,4,2"
+                            Click="OnReplaceCurrentClick"
+                            AutomationProperties.AutomationId="ReplaceCurrentButton"
+                            AutomationProperties.Name="Replace current match" />
+                    <Button x:Name="ReplaceAllButton"
+                            Content="Replace All"
+                            Padding="10,4"
+                            Margin="0,0,8,2"
+                            Click="OnReplaceAllClick"
+                            AutomationProperties.AutomationId="ReplaceAllButton"
+                            AutomationProperties.Name="Replace all matches" />
+                    <Button x:Name="CloseFindBarButton"
+                            Content="Close"
+                            Padding="8,4"
+                            Margin="0,0,0,2"
+                            Click="OnCloseFindBarClick"
+                            AutomationProperties.AutomationId="CloseFindBarButton"
+                            AutomationProperties.Name="Close Find and Replace" />
+                </WrapPanel>
+            </Border>
         </StackPanel>
+
+        <!-- Main Workspace Content -->
+        <Grid Grid.Row="1">
+            <!-- Home View -->
+            <ScrollViewer x:Name="HomeView"
+                          VerticalScrollBarVisibility="Auto"
+                          Padding="28,24"
+                          AutomationProperties.AutomationId="HomeView"
+                          AutomationProperties.Name="Home View">
+                <Grid MaxWidth="1040">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Header + Quick Actions -->
+                    <StackPanel Grid.Row="0" Margin="0,0,0,20">
+                        <TextBlock Text="DocuLife" FontSize="28" FontWeight="SemiBold" />
+                        <TextBlock Text="Offline-first Word Processor · Drop .docx, .rtf, .txt, .md, or .gdoc files anywhere to open"
+                                   Opacity="0.75"
+                                   Margin="0,4,0,16" />
+                        <WrapPanel Orientation="Horizontal">
+                            <Button x:Name="HomeNewBlankButton"
+                                    Content="New Blank Document"
+                                    Padding="16,8"
+                                    Margin="0,0,10,6"
+                                    Click="OnNewDocumentClick"
+                                    AutomationProperties.AutomationId="HomeNewBlankButton"
+                                    AutomationProperties.Name="New Blank Document"
+                                    ToolTip="Create a new blank .docx document (Ctrl+N)" />
+                            <Button x:Name="HomeOpenFileButton"
+                                    Content="Open File..."
+                                    Padding="16,8"
+                                    Margin="0,0,10,6"
+                                    Click="OnOpenDocumentClick"
+                                    AutomationProperties.AutomationId="HomeOpenFileButton"
+                                    AutomationProperties.Name="Open File"
+                                    ToolTip="Open a local .docx, .rtf, .txt, .md, or .gdoc file (Ctrl+O)" />
+                            <Button x:Name="HomeSettingsButton"
+                                    Content="Settings"
+                                    Padding="16,8"
+                                    Margin="0,0,0,6"
+                                    Click="OnOpenSettingsClick"
+                                    AutomationProperties.AutomationId="HomeSettingsButton"
+                                    AutomationProperties.Name="Open Settings"
+                                    ToolTip="Configure themes, autosave, .gdoc association, and licensing" />
+                        </WrapPanel>
+                    </StackPanel>
+
+                    <!-- Search Box -->
+                    <Grid Grid.Row="1" Margin="0,0,0,20">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Label Target="{Binding ElementName=HomeSearchBox}"
+                               Content="Search indexed files:"
+                               VerticalAlignment="Center"
+                               Margin="0,0,10,0" />
+                        <TextBox x:Name="HomeSearchBox"
+                                 Grid.Column="1"
+                                 MaxWidth="420"
+                                 HorizontalAlignment="Left"
+                                 Width="360"
+                                 TextChanged="OnHomeSearchTextChanged"
+                                 AutomationProperties.AutomationId="HomeSearchBox"
+                                 AutomationProperties.Name="Search recent and favorite documents"
+                                 ToolTip="Filter recent and favorite documents by name or path" />
+                    </Grid>
+
+                    <!-- Favorites & Recent Columns -->
+                    <Grid Grid.Row="2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="20" />
+                            <ColumnDefinition Width="1.4*" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Favorites -->
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Favorites" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,10" />
+                            <ListBox x:Name="FavoritesList"
+                                     MinHeight="240"
+                                     MaxHeight="460"
+                                     AutomationProperties.AutomationId="FavoritesList"
+                                     AutomationProperties.Name="Favorite Documents">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="2,4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Button Grid.Column="0"
+                                                    HorizontalContentAlignment="Left"
+                                                    BorderThickness="0"
+                                                    Background="Transparent"
+                                                    Tag="{Binding}"
+                                                    Click="OnHomeOpenItemClick"
+                                                    ToolTip="{Binding LocalPath}"
+                                                    AutomationProperties.Name="{Binding FileName}">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" />
+                                                    <TextBlock Text="{Binding DirectoryPath}" FontSize="11" Opacity="0.7" TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Grid.Column="1"
+                                                    Content="{Binding FavoriteButtonLabel}"
+                                                    Padding="8,4"
+                                                    VerticalAlignment="Center"
+                                                    Tag="{Binding}"
+                                                    Click="OnToggleFavoriteItemClick"
+                                                    AutomationProperties.Name="{Binding FavoriteButtonName}"
+                                                    ToolTip="Toggle favorite" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock x:Name="FavoritesEmptyText"
+                                       Text="No favorite documents yet. Star a recent document to pin it here."
+                                       Opacity="0.65"
+                                       FontSize="12"
+                                       Margin="0,8,0,0"
+                                       TextWrapping="Wrap"
+                                       Visibility="Collapsed" />
+                        </StackPanel>
+
+                        <!-- Recent Files -->
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Recent Documents" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,10" />
+                            <ListBox x:Name="RecentFilesList"
+                                     MinHeight="240"
+                                     MaxHeight="460"
+                                     AutomationProperties.AutomationId="RecentFilesList"
+                                     AutomationProperties.Name="Recent Documents">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="2,4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Button Grid.Column="0"
+                                                    HorizontalContentAlignment="Left"
+                                                    BorderThickness="0"
+                                                    Background="Transparent"
+                                                    Tag="{Binding}"
+                                                    Click="OnHomeOpenItemClick"
+                                                    ToolTip="{Binding LocalPath}"
+                                                    AutomationProperties.Name="{Binding FileName}">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" />
+                                                    <TextBlock Text="{Binding LocalPath}" FontSize="11" Opacity="0.7" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{Binding LastOpenedDisplay}" FontSize="10" Opacity="0.55" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Grid.Column="1"
+                                                    Content="{Binding FavoriteButtonLabel}"
+                                                    Padding="8,4"
+                                                    Margin="4,0,0,0"
+                                                    VerticalAlignment="Center"
+                                                    Tag="{Binding}"
+                                                    Click="OnToggleFavoriteItemClick"
+                                                    AutomationProperties.Name="{Binding FavoriteButtonName}"
+                                                    ToolTip="Star or unstar favorite" />
+                                            <Button Grid.Column="2"
+                                                    Content="Remove"
+                                                    Padding="8,4"
+                                                    Margin="4,0,0,0"
+                                                    VerticalAlignment="Center"
+                                                    Tag="{Binding}"
+                                                    Click="OnRemoveRecentItemClick"
+                                                    AutomationProperties.Name="{Binding FileName, StringFormat='Remove {0} from recent'}"
+                                                    ToolTip="Remove from recent documents" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock x:Name="RecentEmptyText"
+                                       Text="No recent documents found. Create a blank document or open a file."
+                                       Opacity="0.65"
+                                       FontSize="12"
+                                       Margin="0,8,0,0"
+                                       TextWrapping="Wrap"
+                                       Visibility="Collapsed" />
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+            </ScrollViewer>
+
+            <!-- Persistent Tab Host Grid (Supports Single Pane + Split View without unloading WebView2) -->
+            <Grid x:Name="WorkspaceArea"
+                  Visibility="Collapsed"
+                  AutomationProperties.AutomationId="WorkspaceArea"
+                  AutomationProperties.Name="Document Editor Workspace">
+                <Grid x:Name="PersistentTabHostGrid">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition x:Name="LeftPaneCol" Width="*" MinWidth="220" />
+                        <ColumnDefinition x:Name="SplitterCol" Width="0" />
+                        <ColumnDefinition x:Name="RightPaneCol" Width="0" MinWidth="0" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Left Pane Selector Header (shown in Split View) -->
+                    <Border x:Name="LeftPaneHeader"
+                            Grid.Row="0"
+                            Grid.Column="0"
+                            Visibility="Collapsed"
+                            Padding="8,4"
+                            BorderThickness="0,0,0,2"
+                            BorderBrush="{DynamicResource AccentFillColorDefaultBrush}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Left Pane:"
+                                       VerticalAlignment="Center"
+                                       FontWeight="SemiBold"
+                                       Margin="0,0,8,0" />
+                            <ComboBox x:Name="LeftPaneSelector"
+                                      Grid.Column="1"
+                                      DisplayMemberPath="TabHeaderText"
+                                      SelectionChanged="OnLeftPaneSelectionChanged"
+                                      GotFocus="OnLeftPaneGotFocus"
+                                      AutomationProperties.AutomationId="LeftPaneDocumentSelector"
+                                      AutomationProperties.Name="Left Pane Document"
+                                      ToolTip="Select document to display in the left split pane" />
+                        </Grid>
+                    </Border>
+
+                    <!-- Right Pane Selector Header (shown in Split View) -->
+                    <Border x:Name="RightPaneHeader"
+                            Grid.Row="0"
+                            Grid.Column="2"
+                            Visibility="Collapsed"
+                            Padding="8,4"
+                            BorderThickness="0,0,0,2"
+                            BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Right Pane:"
+                                       VerticalAlignment="Center"
+                                       FontWeight="SemiBold"
+                                       Margin="0,0,8,0" />
+                            <ComboBox x:Name="RightPaneSelector"
+                                      Grid.Column="1"
+                                      DisplayMemberPath="TabHeaderText"
+                                      SelectionChanged="OnRightPaneSelectionChanged"
+                                      GotFocus="OnRightPaneGotFocus"
+                                      AutomationProperties.AutomationId="RightPaneDocumentSelector"
+                                      AutomationProperties.Name="Right Pane Document"
+                                      ToolTip="Select document to display in the right split pane" />
+                        </Grid>
+                    </Border>
+
+                    <!-- Focusable Keyboard-Accessible GridSplitter -->
+                    <GridSplitter x:Name="SplitViewDivider"
+                                  Grid.Row="1"
+                                  Grid.Column="1"
+                                  Width="6"
+                                  HorizontalAlignment="Stretch"
+                                  VerticalAlignment="Stretch"
+                                  ShowsPreview="False"
+                                  Focusable="True"
+                                  KeyboardIncrement="20"
+                                  Panel.ZIndex="20"
+                                  Visibility="Collapsed"
+                                  AutomationProperties.AutomationId="SplitViewDivider"
+                                  AutomationProperties.Name="Split View Divider"
+                                  ToolTip="Drag or use Left/Right arrow keys to resize split panes" />
+
+                    <!-- Right Pane Placeholder when only 1 tab is open -->
+                    <Border x:Name="RightPaneEmptyPlaceholder"
+                            Grid.Row="1"
+                            Grid.Column="2"
+                            Visibility="Collapsed"
+                            Padding="24">
+                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="300">
+                            <TextBlock Text="Select or open a second document for the right pane."
+                                       TextAlignment="Center"
+                                       TextWrapping="Wrap"
+                                       Opacity="0.75"
+                                       Margin="0,0,0,12" />
+                            <Button x:Name="RightPaneNewDocButton"
+                                    Content="New Blank Document in Right Pane"
+                                    Padding="12,6"
+                                    Click="OnRightPaneNewDocClick"
+                                    AutomationProperties.AutomationId="RightPaneNewDocButton"
+                                    AutomationProperties.Name="New Blank Document in Right Pane" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Grid>
+
+            <!-- Floating Exit Focus Mode Button -->
+            <Button x:Name="ExitFocusModeButton"
+                    Content="Exit Focus Mode (Esc)"
+                    Visibility="Collapsed"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Top"
+                    Margin="14"
+                    Padding="12,6"
+                    Panel.ZIndex="50"
+                    Click="OnToggleFocusModeClick"
+                    AutomationProperties.AutomationId="ExitFocusModeButton"
+                    AutomationProperties.Name="Exit Focus Mode"
+                    ToolTip="Exit Focus Mode (Esc or Ctrl+Shift+F)" />
+        </Grid>
+
+        <!-- Bottom Status Bar (hidden in Focus Mode) -->
+        <Border x:Name="StatusBar"
+                Grid.Row="2"
+                Padding="10,4"
+                BorderThickness="0,1,0,0"
+                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                AutomationProperties.AutomationId="StatusBar"
+                AutomationProperties.Name="Document Status Bar">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock x:Name="StatusDocumentText"
+                               Text="Home"
+                               Margin="0,0,16,0"
+                               VerticalAlignment="Center"
+                               AutomationProperties.AutomationId="StatusDocumentText" />
+                    <TextBlock x:Name="StatusPageText"
+                               Text="Page 1 of 1"
+                               Margin="0,0,16,0"
+                               VerticalAlignment="Center"
+                               AutomationProperties.AutomationId="StatusPageText" />
+                    <TextBlock x:Name="StatusWordCountText"
+                               Text="0 words"
+                               Margin="0,0,16,0"
+                               VerticalAlignment="Center"
+                               AutomationProperties.AutomationId="StatusWordCountText" />
+                    <TextBlock x:Name="StatusTrialText"
+                               VerticalAlignment="Center"
+                               Opacity="0.8"
+                               AutomationProperties.AutomationId="StatusTrialText" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="ZoomOutButton"
+                            Content="-"
+                            Width="28"
+                            Padding="4,2"
+                            Margin="0,0,4,0"
+                            Click="OnZoomOutClick"
+                            AutomationProperties.AutomationId="ZoomOutButton"
+                            AutomationProperties.Name="Zoom Out"
+                            ToolTip="Zoom Out (Ctrl+-)" />
+                    <ComboBox x:Name="ZoomSelector"
+                              Width="92"
+                              Margin="0,0,4,0"
+                              SelectionChanged="OnZoomSelectionChanged"
+                              AutomationProperties.AutomationId="ZoomSelector"
+                              AutomationProperties.Name="Zoom Level"
+                              ToolTip="Select document zoom level">
+                        <ComboBoxItem Content="Fit Page" Tag="auto" />
+                        <ComboBoxItem Content="50%" Tag="50" />
+                        <ComboBoxItem Content="75%" Tag="75" />
+                        <ComboBoxItem Content="100%" Tag="100" IsSelected="True" />
+                        <ComboBoxItem Content="125%" Tag="125" />
+                        <ComboBoxItem Content="150%" Tag="150" />
+                        <ComboBoxItem Content="200%" Tag="200" />
+                    </ComboBox>
+                    <Button x:Name="ZoomInButton"
+                            Content="+"
+                            Width="28"
+                            Padding="4,2"
+                            Margin="0,0,4,0"
+                            Click="OnZoomInClick"
+                            AutomationProperties.AutomationId="ZoomInButton"
+                            AutomationProperties.Name="Zoom In"
+                            ToolTip="Zoom In (Ctrl++)" />
+                    <Button x:Name="ZoomFitButton"
+                            Content="Fit"
+                            Padding="8,2"
+                            Click="OnZoomFitClick"
+                            AutomationProperties.AutomationId="ZoomFitButton"
+                            AutomationProperties.Name="Fit Page"
+                            ToolTip="Fit Page to Width" />
+                </StackPanel>
+            </Grid>
+        </Border>
     </Grid>
 </Window>

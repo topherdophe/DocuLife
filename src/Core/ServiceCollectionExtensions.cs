@@ -1,3 +1,5 @@
+using DocuLife.Core.Formats;
+using DocuLife.Core.Licensing;
 using DocuLife.Core.Settings;
 using DocuLife.Core.Storage;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,6 +16,10 @@ public static class ServiceCollectionExtensions
         services.AddSingleton(resolvedPaths);
         services.AddSingleton<ISettingsStore, JsonSettingsStore>();
         services.AddSingleton<IDocumentIndex, SqliteDocumentIndex>();
+        services.AddSingleton<IVersionHistoryStore, VersionHistoryStore>();
+        services.AddSingleton<IRecoveryStore, RecoveryStore>();
+        services.AddSingleton<ITrialService, TrialService>();
+        services.AddSingleton<IDocumentFormatConverter, OpenXmlDocumentConverter>();
         return services;
     }
 }

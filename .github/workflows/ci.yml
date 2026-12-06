@@ -19,6 +19,19 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: 'src/Editor.Web/package-lock.json'
+
+      - name: Build Editor.Web bundle
+        working-directory: src/Editor.Web
+        run: |
+          npm ci
+          npm run build
+
       - name: Restore dependencies
         run: dotnet restore DocuLife.sln
 

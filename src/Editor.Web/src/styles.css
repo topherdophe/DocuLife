@@ -1,0 +1,136 @@
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  background: transparent;
+}
+
+.doculife-editor-root {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.doculife-editor-root > .docx-editor {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+}
+
+body.doculife-printing .docx-toolbar,
+body.doculife-printing .docx-menubar,
+body.doculife-printing .docx-editor__menu-bar,
+body.doculife-printing .docx-editor__app-header,
+body.doculife-printing .docx-ruler-frame,
+body.doculife-printing .docx-nav,
+body.doculife-printing .docx-nav__toggle,
+body.doculife-printing .docx-side-panel,
+body.doculife-printing .docx-editor__page-number,
+body.doculife-printing .docx-context-bar,
+body.doculife-printing .docx-editor__loading,
+body.doculife-printing .docx-dialog-overlay,
+body.doculife-printing .docx-selection-overlay,
+body.doculife-printing .docx-selection-overlay-container,
+body.doculife-printing .docx-text-highlight-overlay {
+  display: none !important;
+}
+
+body.doculife-printing,
+body.doculife-printing #root,
+body.doculife-printing .doculife-editor-root,
+body.doculife-printing .docx-editor,
+body.doculife-printing .docx-editor__scroll-container {
+  height: auto !important;
+  overflow: visible !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  background: #ffffff !important;
+  scrollbar-width: none !important;
+}
+
+body.doculife-printing .docx-editor__scroll-container::-webkit-scrollbar {
+  display: none !important;
+}
+
+body.doculife-printing .docx-pages {
+  display: block !important;
+  width: auto !important;
+  height: auto !important;
+}
+
+body.doculife-printing .docx-page {
+  box-shadow: none !important;
+  border: none !important;
+  margin: 0 auto !important;
+  background: #ffffff !important;
+}
+
+@media print {
+  @page {
+    margin: 0;
+  }
+
+  html,
+  body,
+  #root,
+  .doculife-editor-root,
+  .docx-editor,
+  .docx-editor__scroll-container {
+    height: auto !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    scrollbar-width: none !important;
+  }
+
+  .docx-editor__scroll-container::-webkit-scrollbar {
+    display: none !important;
+  }
+
+  .docx-toolbar,
+  .docx-menubar,
+  .docx-editor__menu-bar,
+  .docx-editor__app-header,
+  .docx-ruler-frame,
+  .docx-nav,
+  .docx-nav__toggle,
+  .docx-side-panel,
+  .docx-editor__page-number,
+  .docx-context-bar,
+  .docx-editor__loading,
+  .docx-dialog-overlay,
+  .docx-selection-overlay,
+  .docx-selection-overlay-container,
+  .docx-text-highlight-overlay {
+    display: none !important;
+  }
+
+  .docx-pages {
+    display: block !important;
+    width: auto !important;
+    height: auto !important;
+  }
+
+  .docx-page {
+    box-shadow: none !important;
+    border: none !important;
+    margin: 0 auto !important;
+    background: #ffffff !important;
+    break-after: page;
+    page-break-after: always;
+  }
+
+  .docx-page:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+}

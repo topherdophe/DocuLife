@@ -34,6 +34,25 @@ if (-not $makeAppx) { throw "makeappx.exe not found in Windows Kits 10." }
 if (Test-Path $stageDir) { Remove-Item $stageDir -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $stageDir, $outDir | Out-Null
 
+# Build Editor.Web bundle before dotnet publish so WebAssets/ are included
+$editorWebDir = Join-Path $repoRoot "src\Editor.Web"
+$npmCmd = Get-Command npm -ErrorAction SilentlyContinue
+if (-not $npmCmd) { throw "npm not found on PATH." }
+Push-Location $editorWebDir
+try {
+    if (-not (Test-Path (Join-Path $editorWebDir "node_modules"))) {
+        Write-Host "[MSIX] Installing Editor.Web npm dependencies..."
+        & $npmCmd.Source ci | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw "npm ci failed." }
+    }
+    Write-Host "[MSIX] Building Editor.Web bundle..."
+    & $npmCmd.Source run build | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "npm run build failed." }
+}
+finally {
+    Pop-Location
+}
+
 Write-Host "[MSIX] Publishing DocuLife.App (win-x64, Release)..."
 & $dotnet publish (Join-Path $repoRoot "src\App.Wpf\DocuLife.App.csproj") `
     -c Release -r win-x64 --self-contained false -o $stageDir | Out-Host

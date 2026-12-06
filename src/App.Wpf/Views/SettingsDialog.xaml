@@ -1,0 +1,145 @@
+<Window x:Class="DocuLife.App.Views.SettingsDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Settings — DocuLife"
+        Width="520"
+        Height="520"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        AutomationProperties.AutomationId="SettingsDialogWindow"
+        AutomationProperties.Name="DocuLife Settings">
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="0,0,4,0">
+                <TextBlock Text="Appearance" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8" />
+                <Grid Margin="0,0,0,16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="180" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Label Target="{Binding ElementName=ThemeCombo}"
+                           Content="Theme"
+                           VerticalAlignment="Center" />
+                    <ComboBox x:Name="ThemeCombo"
+                              Grid.Column="1"
+                              AutomationProperties.AutomationId="SettingsThemeCombo"
+                              AutomationProperties.Name="Theme Preference"
+                              ToolTip="Choose System, Light, or Dark theme">
+                        <ComboBoxItem Content="System" Tag="System" />
+                        <ComboBoxItem Content="Light" Tag="Light" />
+                        <ComboBoxItem Content="Dark" Tag="Dark" />
+                    </ComboBox>
+                </Grid>
+
+                <TextBlock Text="Editor &amp; Recovery" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8" />
+                <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="180" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Label Target="{Binding ElementName=AutosaveIntervalBox}"
+                           Content="Autosave interval (sec)"
+                           VerticalAlignment="Center" />
+                    <TextBox x:Name="AutosaveIntervalBox"
+                             Grid.Column="1"
+                             AutomationProperties.AutomationId="SettingsAutosaveBox"
+                             AutomationProperties.Name="Autosave Interval Seconds"
+                             ToolTip="Crash-recovery autosave interval in seconds (minimum 5)" />
+                </Grid>
+
+                <CheckBox x:Name="ReopenTabsCheck"
+                          Content="Reopen previously open tabs on startup"
+                          Margin="0,4,0,16"
+                          AutomationProperties.AutomationId="SettingsReopenTabsCheck"
+                          AutomationProperties.Name="Reopen Tabs on Startup"
+                          ToolTip="Automatically reopen your last open documents when starting DocuLife" />
+
+                <TextBlock Text="File Associations" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8" />
+                <CheckBox x:Name="AssociateGdocCheck"
+                          Content="Associate .gdoc files with DocuLife (off by default)"
+                          Margin="0,0,0,4"
+                          AutomationProperties.AutomationId="SettingsAssociateGdocCheck"
+                          AutomationProperties.Name="Associate .gdoc files with DocuLife"
+                          ToolTip="Optional: register DocuLife to open .gdoc shortcut files" />
+                <TextBlock Text="Registers HKCU handler for .gdoc files only when enabled."
+                           FontSize="11"
+                           Opacity="0.7"
+                           Margin="24,0,0,16"
+                           TextWrapping="Wrap" />
+
+                <TextBlock Text="Trial &amp; License" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8" />
+                <Border BorderThickness="1"
+                        BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                        CornerRadius="6"
+                        Padding="12"
+                        Margin="0,0,0,8">
+                    <StackPanel>
+                        <TextBlock x:Name="TrialStatusText"
+                                   FontWeight="SemiBold"
+                                   TextWrapping="Wrap"
+                                   Margin="0,0,0,8"
+                                   AutomationProperties.AutomationId="SettingsTrialStatusText" />
+                        <TextBlock Text="Activate license ($25 one-time purchase):"
+                                   FontSize="12"
+                                   Margin="0,0,0,6" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="LicenseKeyBox"
+                                     Margin="0,0,8,0"
+                                     AutomationProperties.AutomationId="SettingsLicenseKeyBox"
+                                     AutomationProperties.Name="License Key or Receipt"
+                                     ToolTip="Enter your license receipt or key" />
+                            <Button x:Name="ActivateLicenseButton"
+                                    Grid.Column="1"
+                                    Content="Activate"
+                                    Padding="12,5"
+                                    Click="OnActivateLicenseClick"
+                                    AutomationProperties.AutomationId="SettingsActivateLicenseButton"
+                                    AutomationProperties.Name="Activate License"
+                                    ToolTip="Activate DocuLife license" />
+                        </Grid>
+                        <TextBlock x:Name="LicenseFeedbackText"
+                                   FontSize="12"
+                                   Margin="0,6,0,0"
+                                   TextWrapping="Wrap"
+                                   Visibility="Collapsed"
+                                   AutomationProperties.AutomationId="SettingsLicenseFeedbackText" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <StackPanel Grid.Row="1"
+                    Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    Margin="0,16,0,0">
+            <Button x:Name="SaveButton"
+                    Content="Save"
+                    IsDefault="True"
+                    MinWidth="88"
+                    Padding="14,6"
+                    Margin="0,0,8,0"
+                    Click="OnSaveClick"
+                    AutomationProperties.AutomationId="SettingsSaveButton"
+                    AutomationProperties.Name="Save Settings"
+                    ToolTip="Save settings and close" />
+            <Button x:Name="CancelButton"
+                    Content="Cancel"
+                    IsCancel="True"
+                    MinWidth="88"
+                    Padding="14,6"
+                    AutomationProperties.AutomationId="SettingsCancelButton"
+                    AutomationProperties.Name="Cancel Settings"
+                    ToolTip="Discard changes and close" />
+        </StackPanel>
+    </Grid>
+</Window>

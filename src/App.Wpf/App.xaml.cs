@@ -2,6 +2,8 @@
 using System.IO;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Threading;
+using DocuLife.App.Services;
 using DocuLife.Core;
 using DocuLife.Core.Settings;
 using DocuLife.Core.Storage;
@@ -20,7 +22,10 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
-        var paths = AppPaths.Default();
+        CliOptions cli = ParseArgs(e.Args);
+        AppPaths paths = string.IsNullOrWhiteSpace(cli.DataDir)
+            ? AppPaths.Default()
+            : new AppPaths(Path.GetFullPath(cli.DataDir));
         paths.EnsureDirectoriesExist();
 
         Log.Logger = new LoggerConfiguration()
@@ -31,32 +36,29 @@ public partial class App : Application
                 retainedFileCountLimit: 14)
             .CreateLogger();
 
-        Log.Information("DocuLife starting up (PID {Pid})", Environment.ProcessId);
+        DispatcherUnhandledException += OnDispatcherUnhandledException;
+
+        Log.Information("DocuLife starting up (PID {Pid}, DataDir {DataDir})", Environment.ProcessId, paths.RootDirectory);
 
         var sc = new ServiceCollection();
         sc.AddDocuLifeCore(paths);
         sc.AddDocuLifeSync();
+        sc.AddSingleton<FileAssociationService>();
         sc.AddSingleton<MainWindow>();
         _services = sc.BuildServiceProvider();
 
         var index = _services.GetRequiredService<IDocumentIndex>();
         index.Initialize();
 
-        var settings = _services.GetRequiredService<ISettingsStore>().Load();
-        ApplyTheme(settings.Theme);
-
-        string? benchmarkOut = null;
-        for (int i = 0; i < e.Args.Length - 1; i++)
-        {
-            if (e.Args[i] == "--benchmark-startup")
-            {
-                benchmarkOut = e.Args[i + 1];
-            }
-        }
+        AppSettings settings = _services.GetRequiredService<ISettingsStore>().Load();
+        MicaHelper.ApplyApplicationTheme(settings.Theme);
 
         var mainWindow = _services.GetRequiredService<MainWindow>();
-        if (!string.IsNullOrWhiteSpace(benchmarkOut))
+        mainWindow.ConfigureStartup(cli.BenchmarkOut is not null, cli.StartupFilePath);
+
+        if (!string.IsNullOrWhiteSpace(cli.BenchmarkOut))
         {
+            string benchmarkOut = cli.BenchmarkOut;
             mainWindow.ContentRendered += (_, _) =>
             {
                 _startupTimer.Stop();
@@ -68,13 +70,16 @@ public partial class App : Application
                     DatabaseInitialized = File.Exists(paths.DatabasePath),
                     LogsDirectoryExists = Directory.Exists(paths.LogsDirectory)
                 };
+
                 string? dir = Path.GetDirectoryName(benchmarkOut);
                 if (!string.IsNullOrWhiteSpace(dir))
                 {
                     Directory.CreateDirectory(dir);
                 }
 
-                File.WriteAllText(benchmarkOut, JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true }));
+                File.WriteAllText(
+                    benchmarkOut,
+                    JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true }));
                 Log.Information("Cold-start benchmark complete: {ElapsedMs} ms", elapsedMs);
                 Shutdown(0);
             };
@@ -84,16 +89,6 @@ public partial class App : Application
         mainWindow.Show();
     }
 
-    private void ApplyTheme(AppThemePreference pref)
-    {
-        ThemeMode = pref switch
-        {
-            AppThemePreference.Light => ThemeMode.Light,
-            AppThemePreference.Dark => ThemeMode.Dark,
-            _ => ThemeMode.System
-        };
-    }
-
     protected override void OnExit(ExitEventArgs e)
     {
         Log.Information("DocuLife shutting down");
@@ -101,4 +96,53 @@ public partial class App : Application
         _services?.Dispose();
         base.OnExit(e);
     }
+
+    private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        Log.Error(e.Exception, "Unhandled UI dispatcher exception");
+    }
+
+    private static CliOptions ParseArgs(string[] args)
+    {
+        string? benchmarkOut = null;
+        string? dataDir = null;
+        string? startupFile = null;
+
+        for (int i = 0; i < args.Length; i++)
+        {
+            string arg = args[i];
+            if (string.Equals(arg, "--benchmark-startup", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+            {
+                benchmarkOut = args[++i];
+                continue;
+            }
+
+            if (arg.StartsWith("--benchmark-startup=", StringComparison.OrdinalIgnoreCase))
+            {
+                benchmarkOut = arg["--benchmark-startup=".Length..];
+                continue;
+            }
+
+            if (string.Equals(arg, "--data-dir", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+            {
+                dataDir = args[++i];
+                continue;
+            }
+
+            if (arg.StartsWith("--data-dir=", StringComparison.OrdinalIgnoreCase))
+            {
+                dataDir = arg["--data-dir=".Length..];
+                continue;
+            }
+
+            if (!arg.StartsWith("--", StringComparison.Ordinal) && startupFile is null)
+            {
+                startupFile = arg;
+            }
+        }
+
+        return new CliOptions(benchmarkOut, dataDir, startupFile);
+    }
+
+    private sealed record CliOptions(string? BenchmarkOut, string? DataDir, string? StartupFilePath);
 }
