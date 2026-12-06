@@ -15,6 +15,7 @@ public sealed class AccessibilityAuditTests
         "HomeButton",
         "NewDocButton",
         "OpenDocButton",
+        "ExportsPanelToggleButton",
         "SplitViewButton",
         "MiniWindowButton",
         "KeepOnTopButton",
@@ -40,6 +41,7 @@ public sealed class AccessibilityAuditTests
         "FindReplaceButton",
         "PrintButton",
         "ExportPdfButton",
+        "ExportMenuButton",
         "LeftPaneDocumentSelector",
         "RightPaneDocumentSelector",
         "SplitViewDivider",
@@ -110,17 +112,13 @@ public sealed class AccessibilityAuditTests
         newDocButton.Invoke();
         session.WaitUntil(() => session.GetOpenDocumentTabButtons().Count == 2, "Expected 2nd tab", TimeSpan.FromSeconds(15));
 
-        // Open Split View and Find/Replace Bar
+        // Open Split View, ExportsPanel, and Find/Replace Bar
         ToggleButton splitBtn = session.WaitForVisibleById("SplitViewButton").AsToggleButton();
         splitBtn.Toggle();
-        Wait.UntilInputIsProcessed(TimeSpan.FromMilliseconds(300));
-        AutomationElement? leftCheck = session.TryFindById("LeftPaneDocumentSelector");
-        if (leftCheck is null)
-        {
-            throw new InvalidOperationException(
-                $"LeftPaneDocumentSelector is null after SplitViewButton.Toggle(); SplitViewButton.ToggleState={splitBtn.ToggleState}");
-        }
         session.WaitForVisibleById("SplitViewDivider");
+
+        UiTestSession.ToggleControl(session.WaitForVisibleById("ExportsPanelToggleButton"));
+        session.WaitForVisibleById("ExportsPanelCloseButton");
 
         UiTestSession.InvokeButton(session.WaitForVisibleById("FindReplaceButton"));
         session.WaitForVisibleById("FindTextBox");

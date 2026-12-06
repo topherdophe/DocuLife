@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Threading;
 using DocuLife.App.Services;
 using DocuLife.Core;
+using DocuLife.Core.Export;
 using DocuLife.Core.Settings;
 using DocuLife.Core.Storage;
 using DocuLife.Sync;
@@ -49,6 +50,9 @@ public partial class App : Application
 
         var index = _services.GetRequiredService<IDocumentIndex>();
         index.Initialize();
+
+        var exportHistory = _services.GetRequiredService<IExportHistoryStore>();
+        exportHistory.Initialize();
 
         AppSettings settings = _services.GetRequiredService<ISettingsStore>().Load();
         MicaHelper.ApplyApplicationTheme(settings.Theme);

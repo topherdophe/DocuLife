@@ -1,3 +1,4 @@
+using DocuLife.Core.Export;
 using DocuLife.Core.Formats;
 using DocuLife.Core.Licensing;
 using DocuLife.Core.Settings;
@@ -20,6 +21,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IRecoveryStore, RecoveryStore>();
         services.AddSingleton<ITrialService, TrialService>();
         services.AddSingleton<IDocumentFormatConverter, OpenXmlDocumentConverter>();
+        services.AddSingleton<IExportHistoryStore, SqliteExportHistoryStore>();
+        services.AddSingleton<IDocumentExporter, DocumentExporter>();
         return services;
     }
 }

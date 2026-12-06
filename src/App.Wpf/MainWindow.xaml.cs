@@ -12,6 +12,7 @@ using DocuLife.App.Services;
 using DocuLife.App.ViewModels;
 using DocuLife.App.Views;
 using DocuLife.Core;
+using DocuLife.Core.Export;
 using DocuLife.Core.Formats;
 using DocuLife.Core.Licensing;
 using DocuLife.Core.Settings;
@@ -39,6 +40,8 @@ public partial class MainWindow : Window
     private readonly IRecoveryStore _recoveryStore;
     private readonly ITrialService _trialService;
     private readonly IDocumentFormatConverter _formatConverter;
+    private readonly IDocumentExporter _documentExporter;
+    private readonly IExportHistoryStore _exportHistoryStore;
     private readonly FileAssociationService _fileAssociationService;
 
     private readonly ObservableCollection<DocumentTabViewModel> _openTabs = [];
@@ -56,6 +59,7 @@ public partial class MainWindow : Window
     private bool _isFullScreen;
     private bool _isFocusMode;
     private bool _isKeepOnTop;
+    private bool _isExportsPanelOpen;
     private WorkspacePane _focusedPane = WorkspacePane.Left;
 
     private DocumentTabViewModel? _leftPaneTab;
@@ -88,6 +92,8 @@ public partial class MainWindow : Window
         IRecoveryStore recoveryStore,
         ITrialService trialService,
         IDocumentFormatConverter formatConverter,
+        IDocumentExporter documentExporter,
+        IExportHistoryStore exportHistoryStore,
         FileAssociationService fileAssociationService)
     {
         _appPaths = appPaths ?? throw new ArgumentNullException(nameof(appPaths));
@@ -97,6 +103,8 @@ public partial class MainWindow : Window
         _recoveryStore = recoveryStore ?? throw new ArgumentNullException(nameof(recoveryStore));
         _trialService = trialService ?? throw new ArgumentNullException(nameof(trialService));
         _formatConverter = formatConverter ?? throw new ArgumentNullException(nameof(formatConverter));
+        _documentExporter = documentExporter ?? throw new ArgumentNullException(nameof(documentExporter));
+        _exportHistoryStore = exportHistoryStore ?? throw new ArgumentNullException(nameof(exportHistoryStore));
         _fileAssociationService = fileAssociationService ?? throw new ArgumentNullException(nameof(fileAssociationService));
 
         _suppressToggleHandlers = true;
@@ -826,6 +834,7 @@ public partial class MainWindow : Window
         VersionHistoryButton.IsEnabled = hasActiveDoc && ActiveTab?.FilePath is not null;
         PrintButton.IsEnabled = hasActiveDoc;
         ExportPdfButton.IsEnabled = hasActiveDoc;
+        ExportMenuButton.IsEnabled = hasActiveDoc;
         ReplaceCurrentButton.IsEnabled = hasActiveDoc && canEdit;
         ReplaceAllButton.IsEnabled = hasActiveDoc && canEdit;
         ZoomInButton.IsEnabled = hasActiveDoc;
@@ -1009,6 +1018,19 @@ public partial class MainWindow : Window
         TopChrome.Visibility = enabled ? Visibility.Collapsed : Visibility.Visible;
         StatusBar.Visibility = enabled ? Visibility.Collapsed : Visibility.Visible;
         ExitFocusModeButton.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+        ExportsSidePanel.Visibility = !enabled && _isExportsPanelOpen ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void SetExportsPanelOpen(bool open)
+    {
+        SetToggleChecked(ExportsPanelToggleButton, open);
+        _isExportsPanelOpen = open;
+        if (open)
+        {
+            ExportsSidePanel.Refresh(_exportHistoryStore);
+        }
+
+        ExportsSidePanel.Visibility = open && !_isFocusMode ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void ToggleFullScreen() => SetFullScreen(!_isFullScreen);
@@ -1613,27 +1635,90 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void OnExportPdfClick(object sender, RoutedEventArgs e)
+    private void OnExportMenuClick(object sender, RoutedEventArgs e)
+    {
+        if (ExportMenuButton.ContextMenu is { } menu)
+        {
+            menu.PlacementTarget = ExportMenuButton;
+            menu.IsOpen = true;
+        }
+    }
+
+    private async void OnExportDocxMenuClick(object sender, RoutedEventArgs e) =>
+        await ExportActiveDocumentAsync(ExportFormat.Docx);
+
+    private async void OnExportPdfClick(object sender, RoutedEventArgs e) =>
+        await ExportActiveDocumentAsync(ExportFormat.Pdf);
+
+    private async void OnExportTxtMenuClick(object sender, RoutedEventArgs e) =>
+        await ExportActiveDocumentAsync(ExportFormat.Txt);
+
+    private async void OnExportMarkdownMenuClick(object sender, RoutedEventArgs e) =>
+        await ExportActiveDocumentAsync(ExportFormat.Markdown);
+
+    private async void OnExportHtmlMenuClick(object sender, RoutedEventArgs e) =>
+        await ExportActiveDocumentAsync(ExportFormat.Html);
+
+    private void OnExportsPanelChecked(object sender, RoutedEventArgs e)
+    {
+        if (!_suppressToggleHandlers)
+        {
+            SetExportsPanelOpen(true);
+        }
+    }
+
+    private void OnExportsPanelUnchecked(object sender, RoutedEventArgs e)
+    {
+        if (!_suppressToggleHandlers)
+        {
+            SetExportsPanelOpen(false);
+        }
+    }
+
+    private void OnExportsPanelCloseRequested(object? sender, EventArgs e) => SetExportsPanelOpen(false);
+
+    public async Task ExportActiveDocumentAsync(ExportFormat format)
     {
         if (ActiveTab is not { } active)
         {
             return;
         }
 
-        string defaultName = Path.ChangeExtension(active.DisplayName, ".pdf");
+        if (!_trialService.GetStatus().CanExport)
+        {
+            ShowNotification("Exporting is currently disabled.");
+            return;
+        }
+
+        string ext = format.GetDefaultExtension();
+        string defaultName = Path.ChangeExtension(active.DisplayName, ext);
+        string filter = format switch
+        {
+            ExportFormat.Docx => "Word Document (*.docx)|*.docx",
+            ExportFormat.Pdf => "PDF Document (*.pdf)|*.pdf",
+            ExportFormat.Txt => "Plain Text (*.txt)|*.txt",
+            ExportFormat.Markdown => "Markdown (*.md)|*.md",
+            ExportFormat.Html => "HTML Document (*.html)|*.html",
+            _ => "All Files (*.*)|*.*"
+        };
+
         var dialog = new SaveFileDialog
         {
-            Title = "Export PDF",
-            Filter = "PDF Document (*.pdf)|*.pdf",
-            DefaultExt = ".pdf",
+            Title = "Export Document",
+            Filter = filter,
+            DefaultExt = ext,
             AddExtension = true,
             FileName = defaultName
         };
 
-        if (!string.IsNullOrWhiteSpace(_settings.DefaultExportDirectory) &&
-            Directory.Exists(_settings.DefaultExportDirectory))
+        string? initialDir = !string.IsNullOrWhiteSpace(_settings.DefaultExportDirectory) &&
+                             Directory.Exists(_settings.DefaultExportDirectory)
+            ? _settings.DefaultExportDirectory
+            : Path.GetDirectoryName(active.FilePath ?? active.OriginalImportPath);
+
+        if (!string.IsNullOrWhiteSpace(initialDir) && Directory.Exists(initialDir))
         {
-            dialog.InitialDirectory = _settings.DefaultExportDirectory;
+            dialog.InitialDirectory = initialDir;
         }
 
         if (dialog.ShowDialog(this) != true)
@@ -1643,13 +1728,27 @@ public partial class MainWindow : Window
 
         try
         {
-            await active.Engine.ExportPdfAsync(dialog.FileName);
-            ShowNotification($"Exported PDF to '{dialog.FileName}'.");
+            byte[] docxBytes = await active.Engine.SaveAsync();
+            DocumentMetrics metrics = await active.Engine.GetMetricsAsync();
+
+            var request = new ExportRequest(
+                DocxBytes: docxBytes,
+                SourcePath: active.FilePath ?? active.OriginalImportPath,
+                OutputPath: dialog.FileName,
+                Format: format,
+                KnownPageCount: metrics.PageCount,
+                PdfExportCallback: (pdfPath, ct) => active.Engine.ExportPdfAsync(pdfPath, ct));
+
+            ExportRecord record = await _documentExporter.ExportAsync(request);
+            ExportsSidePanel.Refresh(_exportHistoryStore);
+            SetExportsPanelOpen(true);
+            ShowNotification($"Exported '{record.FileName}' ({record.Format}).");
         }
         catch (Exception ex)
         {
-            Log.Error(ex, "PDF export failed for {Path}", dialog.FileName);
-            ShowNotification($"PDF export failed: {ex.Message}");
+            Log.Error(ex, "Export ({Format}) failed for {Path}", format, dialog.FileName);
+            ExportsSidePanel.Refresh(_exportHistoryStore);
+            ShowNotification($"Export failed: {ex.Message}");
         }
     }
 

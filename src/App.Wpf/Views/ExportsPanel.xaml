@@ -1,0 +1,128 @@
+<UserControl x:Class="DocuLife.App.Views.ExportsPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Width="340"
+             AutomationProperties.AutomationId="ExportsPanel"
+             AutomationProperties.Name="Exports Panel">
+    <Border BorderThickness="1,0,0,0"
+            BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+            Padding="12">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Header -->
+            <Grid Grid.Row="0" Margin="0,0,0,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Text="Exports"
+                           FontSize="16"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center" />
+
+                <Button x:Name="ClearButton"
+                        Grid.Column="1"
+                        Content="Clear"
+                        Padding="10,4"
+                        Margin="0,0,6,0"
+                        Focusable="True"
+                        Click="OnClearClick"
+                        AutomationProperties.AutomationId="ExportsPanelClearButton"
+                        AutomationProperties.Name="Clear Export History"
+                        ToolTip="Clear completed export history" />
+
+                <Button x:Name="CloseButton"
+                        Grid.Column="2"
+                        Content="Close"
+                        Padding="10,4"
+                        Focusable="True"
+                        Click="OnCloseClick"
+                        AutomationProperties.AutomationId="ExportsPanelCloseButton"
+                        AutomationProperties.Name="Close Exports Panel"
+                        ToolTip="Close Exports Panel" />
+            </Grid>
+
+            <!-- Feedback / Error Banner -->
+            <TextBlock x:Name="FeedbackText"
+                       Grid.Row="1"
+                       Visibility="Collapsed"
+                       TextWrapping="Wrap"
+                       FontSize="12"
+                       Margin="0,0,0,8"
+                       Foreground="#FFB91C1C"
+                       AutomationProperties.AutomationId="ExportsPanelFeedbackText" />
+
+            <!-- Export History List -->
+            <ListBox x:Name="ExportsList"
+                     Grid.Row="2"
+                     HorizontalContentAlignment="Stretch"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     AutomationProperties.AutomationId="ExportsHistoryList"
+                     AutomationProperties.Name="Recent Exports">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <Border BorderThickness="0,0,0,1"
+                                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                Padding="4,8">
+                            <StackPanel>
+                                <TextBlock Text="{Binding Record.FileName}"
+                                           FontWeight="SemiBold"
+                                           TextTrimming="CharacterEllipsis"
+                                           ToolTip="{Binding Record.OutputPath}" />
+                                <TextBlock Text="{Binding DetailsLine}"
+                                           FontSize="11"
+                                           Opacity="0.8"
+                                           Margin="0,2,0,0" />
+                                <TextBlock Text="{Binding StatusLine}"
+                                           FontSize="11"
+                                           Opacity="0.7"
+                                           TextWrapping="Wrap"
+                                           Margin="0,2,0,6" />
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="Open"
+                                            Padding="10,3"
+                                            Margin="0,0,6,0"
+                                            Focusable="True"
+                                            IsEnabled="{Binding CanOpen}"
+                                            Tag="{Binding}"
+                                            Click="OnOpenExportClick"
+                                            AutomationProperties.AutomationId="{Binding OpenButtonAutomationId}"
+                                            AutomationProperties.Name="Open Exported File"
+                                            ToolTip="Open the exported file with its default application" />
+                                    <Button Content="Show in Folder"
+                                            Padding="10,3"
+                                            Focusable="True"
+                                            IsEnabled="{Binding CanOpen}"
+                                            Tag="{Binding}"
+                                            Click="OnShowInFolderClick"
+                                            AutomationProperties.AutomationId="{Binding ShowInFolderButtonAutomationId}"
+                                            AutomationProperties.Name="Show Exported File in Folder"
+                                            ToolTip="Reveal the exported file in File Explorer" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+
+            <TextBlock x:Name="EmptyStateText"
+                       Grid.Row="2"
+                       Text="No exports yet. Use Export to create DOCX, PDF, TXT, Markdown, or HTML files."
+                       TextWrapping="Wrap"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       TextAlignment="Center"
+                       Margin="16"
+                       Opacity="0.7"
+                       Visibility="Collapsed"
+                       AutomationProperties.AutomationId="ExportsPanelEmptyText" />
+        </Grid>
+    </Border>
+</UserControl>

@@ -24,4 +24,10 @@
     <ProjectReference Include="..\..\src\Editor\DocuLife.Editor.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Content Include="Golden\**">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
 </Project>

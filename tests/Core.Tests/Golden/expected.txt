@@ -1,0 +1,11 @@
+DocuLife Q4 Specification
+Formatting & Security
+Status: Approved, Review, ExportAsync() — 100% <safe> & "offline" DocuLife Docs
+Local files remain strictly offline.
+Zero external requests
+Atomic temp-file writes
+Validate OpenXML package
+Persist export record
+
+Metric	Target
+Cold Start	< 1500 ms

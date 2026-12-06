@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>golden_export</title>
+  <style>
+    body { font-family: Calibri, "Segoe UI", system-ui, sans-serif; line-height: 1.5; color: #1f2328; background: #ffffff; margin: 2rem auto; max-width: 816px; padding: 0 1.5rem; }
+    h1, h2, h3, h4, h5, h6 { margin-top: 1.25em; margin-bottom: 0.5em; font-weight: 600; line-height: 1.25; }
+    p { margin: 0 0 0.75em 0; }
+    blockquote { margin: 0.75em 0; padding: 0.25em 1em; border-left: 3px solid #d0d7de; color: #57606a; }
+    code { font-family: Consolas, "Courier New", monospace; background: #f6f8fa; padding: 0.1em 0.35em; border-radius: 3px; font-size: 0.92em; }
+    table { border-collapse: collapse; width: 100%; margin: 1em 0; }
+    th, td { border: 1px solid #d0d7de; padding: 0.45em 0.7em; text-align: left; vertical-align: top; }
+    th { background: #f6f8fa; font-weight: 600; }
+    ul, ol { margin: 0.5em 0 0.75em 0; padding-left: 1.75em; }
+    img { max-width: 100%; height: auto; }
+  </style>
+</head>
+<body>
+  <h1>DocuLife Q4 Specification</h1>
+  <h2>Formatting &amp; Security</h2>
+  <p>Status: <strong>Approved</strong>, <em>Review</em>, <code>ExportAsync()</code> — 100% &lt;safe&gt; &amp; &quot;offline&quot; <a href="https://doculife.app/docs"><span style="color:#0563C1"><u>DocuLife Docs</u></span></a></p>
+  <blockquote>Local files remain strictly offline.</blockquote>
+  <ul>
+    <li>Zero external requests</li>
+    <li>Atomic temp-file writes</li>
+  </ul>
+  <ol>
+    <li>Validate OpenXML package</li>
+    <li>Persist export record</li>
+  </ol>
+  <p><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=" alt="Golden Pixel" width="10" height="10" /></p>
+  <table>
+    <thead>
+      <tr>
+        <th>Metric</th>
+        <th>Target</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Cold Start</td>
+        <td>&lt; 1500 ms</td>
+      </tr>
+    </tbody>
+  </table>
+</body>
+</html>
