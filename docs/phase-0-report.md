@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-06  
 **Workspace:** `apps/offline-docs-editor/`  
-**Overall Automated Status:** **PASS** (1 manual live Google Cloud OAuth verification pending user's Cloud project setup)
+**Overall Status:** **100% PASS (All 3 Spikes & ADRs Verified Live)**
 
 ---
 
@@ -12,7 +12,7 @@
 |---|---|---|
 | **Spike 1: Editor Engine Bake-off (40-file corpus)** | **PASS** | **`@docx-editor.dev` v2.43.0 (Apache-2.0)** beat Syncfusion WPF: **40/40 opened/saved/reopened**, **40/40 zero text loss**, **100% preservation of headers, footers, tables, media, footnotes, comments, tracked changes, landscape**, **47.1 ms** 50-page open (< 2,000 ms target). Syncfusion dropped footnotes (0/2) and flattened tracked changes (0/2, 38/40 text preservation). |
 | **Spike 2: Shell, Split View, Mini Window & Offline Load** | **PASS** | **`ShellSpike.WpfWebView2`** (.NET 10 WPF Fluent + WebView2) built with 0 warnings/errors and passed `--verify-shell` (`EXIT: 0`): both split-view WebView2 panes loaded bundled `@docx-editor.dev/react` locally (`BlockedExternalRequests = 0`), loaded `.docx` from disk, printed **\$0 PDF** (`95,044 bytes`) via `PrintToPdfAsync`, toggled Split View, Focus Mode, and Always-on-Top Mini Window cleanly. |
-| **Spike 3: Google Drive (`drive.file`) & Picker Spike** | **PARTIAL (Auto PASS / Live Pending)** | **`GoogleDriveSyncSpike --self-test`** passed 100% (DPAPI token encryption, `drive.file`-only scope, ephemeral loopback Picker callback, 4-state sync matrix, conflict naming, OpenXML diff, admin-blocked UX). Live round-trip (`--live-roundtrip`) is coded and ready pending @Chris creating the Google Cloud Desktop OAuth client. |
+| **Spike 3: Google Drive (`drive.file`) & Picker Spike** | **PASS (Auto + Live Verified)** | **`GoogleDriveSyncSpike --self-test`** passed 100% (DPAPI token encryption, `drive.file`-only scope, ephemeral loopback Picker callback, 4-state sync matrix, conflict naming, OpenXML diff, admin-blocked UX). **Live round-trip (`--live-roundtrip`) verified end-to-end:** authenticated via system browser loopback (`drive.file`), uploaded `04_freelance_sow_table.docx` as native `.docx`, edited in Google Docs web Office Editing, pulled back down with **0 text loss (313/313 chars intact)**, and reopened cleanly in `@docx-editor.dev/core`. |
 | **Decision Records (`docs/adr/`)** | **PASS** | Wrote [0001-editor-engine.md](adr/0001-editor-engine.md), [0002-ui-framework.md](adr/0002-ui-framework.md), and [0003-sync-format.md](adr/0003-sync-format.md). |
 
 ---

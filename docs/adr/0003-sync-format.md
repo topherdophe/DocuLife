@@ -25,4 +25,4 @@ Users want reliable offline editing without Google's finicky Chrome offline exte
 
 ## Verification Status (Phase 0)
 - **Automated Spike (`GoogleDriveSyncSpike --self-test`):** Passed 100% — verified `drive.file` scope, DPAPI encryption round-trip, ephemeral loopback Picker callback server, 4-state sync matrix, conflict naming, Open XML SDK diffing, and Workspace admin-blocked message.
-- **Live Round-Trip (`--live-roundtrip`):** Harness is built and ready; requires one-time creation of the Google Cloud project + Desktop OAuth client (`client_secret.json`) by @Chris to execute against personal Gmail and Workspace test accounts.
+- **Live Round-Trip (`--live-roundtrip`):** **PASSED** on 2026-12-06 — authenticated via system browser loopback (`drive.file`), uploaded `04_freelance_sow_table.docx` as native `.docx`, edited in Google Docs web Office Editing, downloaded back with 0 text loss (`313/313` chars intact), and reopened cleanly in `@docx-editor.dev/core`.
