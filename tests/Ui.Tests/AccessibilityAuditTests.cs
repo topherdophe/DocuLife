@@ -23,6 +23,8 @@ public sealed class AccessibilityAuditTests
         "FullScreenButton",
         "ThemeSelector",
         "SettingsButton",
+        "OpenFromDriveButton",
+        "AccountsButton",
         "HomeTabButton",
         "HomeNewBlankButton",
         "HomeOpenFileButton",

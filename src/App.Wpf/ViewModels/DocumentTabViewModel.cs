@@ -17,6 +17,14 @@ public sealed class DocumentTabViewModel : ObservableObject, IDisposable
     private bool _isActive;
     private bool _hasRecoveryData;
     private DocumentMetrics _metrics = new(1, 1, 100.0, 0);
+    private FileSyncState _syncState = FileSyncState.LocalOnly;
+    private bool _syncEnabled;
+    private string? _driveFileId;
+    private string? _accountEmail;
+    private string? _driveFolderId;
+    private string? _driveFolderName;
+    private bool _isNativeGoogleDoc;
+    private string? _lastSyncError;
 
     public DocumentTabViewModel(string tabId, string displayName, WebView2DocumentEngine engine)
     {
@@ -115,6 +123,157 @@ public sealed class DocumentTabViewModel : ObservableObject, IDisposable
         set => SetProperty(ref _metrics, value);
     }
 
+    public FileSyncState SyncState
+    {
+        get => _syncState;
+        set
+        {
+            if (SetProperty(ref _syncState, value))
+            {
+                OnPropertyChanged(nameof(SyncStatusBadgeText));
+                OnPropertyChanged(nameof(SyncStatusTooltip));
+            }
+        }
+    }
+
+    public bool SyncEnabled
+    {
+        get => _syncEnabled;
+        set
+        {
+            if (SetProperty(ref _syncEnabled, value))
+            {
+                OnPropertyChanged(nameof(SyncStatusBadgeText));
+                OnPropertyChanged(nameof(SyncStatusTooltip));
+            }
+        }
+    }
+
+    public string? DriveFileId
+    {
+        get => _driveFileId;
+        set => SetProperty(ref _driveFileId, value);
+    }
+
+    public string? AccountEmail
+    {
+        get => _accountEmail;
+        set
+        {
+            if (SetProperty(ref _accountEmail, value))
+            {
+                OnPropertyChanged(nameof(SyncStatusTooltip));
+            }
+        }
+    }
+
+    public string? DriveFolderId
+    {
+        get => _driveFolderId;
+        set => SetProperty(ref _driveFolderId, value);
+    }
+
+    public string? DriveFolderName
+    {
+        get => _driveFolderName;
+        set
+        {
+            if (SetProperty(ref _driveFolderName, value))
+            {
+                OnPropertyChanged(nameof(SyncStatusTooltip));
+            }
+        }
+    }
+
+    public bool IsNativeGoogleDoc
+    {
+        get => _isNativeGoogleDoc;
+        set
+        {
+            if (SetProperty(ref _isNativeGoogleDoc, value))
+            {
+                OnPropertyChanged(nameof(SyncStatusBadgeText));
+                OnPropertyChanged(nameof(SyncStatusTooltip));
+            }
+        }
+    }
+
+    public string? LastSyncError
+    {
+        get => _lastSyncError;
+        set
+        {
+            if (SetProperty(ref _lastSyncError, value))
+            {
+                OnPropertyChanged(nameof(SyncStatusTooltip));
+            }
+        }
+    }
+
+    public string SyncStatusBadgeText
+    {
+        get
+        {
+            if (!SyncEnabled)
+            {
+                return "Local";
+            }
+
+            string stateLabel = SyncState switch
+            {
+                FileSyncState.Synced => "Synced",
+                FileSyncState.Pending => "Pending",
+                FileSyncState.Conflict => "Conflict",
+                FileSyncState.Error => "Error",
+                _ => "Local"
+            };
+
+            return IsNativeGoogleDoc ? $"GDoc · {stateLabel}" : stateLabel;
+        }
+    }
+
+    public string SyncStatusTooltip
+    {
+        get
+        {
+            if (!SyncEnabled)
+            {
+                return "Local only (Google Drive sync off)";
+            }
+
+            string target = string.IsNullOrWhiteSpace(DriveFolderName) ? "My Drive" : DriveFolderName;
+            string acct = string.IsNullOrWhiteSpace(AccountEmail) ? string.Empty : $" · {AccountEmail}";
+            string err = string.IsNullOrWhiteSpace(LastSyncError) ? string.Empty : $" · Error: {LastSyncError}";
+            return $"{SyncStatusBadgeText} ({target}{acct}){err}";
+        }
+    }
+
+    public void ApplySyncRecord(DocumentRecord? record)
+    {
+        if (record is null)
+        {
+            SyncEnabled = false;
+            SyncState = FileSyncState.LocalOnly;
+            DriveFileId = null;
+            AccountEmail = null;
+            DriveFolderId = null;
+            DriveFolderName = null;
+            IsNativeGoogleDoc = false;
+            LastSyncError = null;
+            return;
+        }
+
+        IsFavorite = record.IsFavorite;
+        SyncEnabled = record.SyncEnabled;
+        SyncState = record.SyncState;
+        DriveFileId = record.DriveFileId;
+        AccountEmail = record.AccountEmail;
+        DriveFolderId = record.DriveFolderId;
+        DriveFolderName = record.DriveFolderName;
+        IsNativeGoogleDoc = record.IsNativeGoogleDoc;
+        LastSyncError = record.LastError;
+    }
+
     public string TabHeaderText => IsDirty ? $"{DisplayName} *" : DisplayName;
     public string CloseButtonAutomationName => $"Close {DisplayName}";
     public string ToolTipPath => FilePath ?? OriginalImportPath ?? DisplayName;
@@ -156,6 +315,17 @@ public sealed class HomeDocumentItem
         FavoriteButtonName = record.IsFavorite
             ? $"Remove {FileName} from Favorites"
             : $"Add {FileName} to Favorites";
+        SyncBadgeVisible = record.SyncEnabled;
+        SyncBadgeText = !record.SyncEnabled
+            ? string.Empty
+            : record.SyncState switch
+            {
+                FileSyncState.Synced => "Synced",
+                FileSyncState.Pending => "Pending",
+                FileSyncState.Conflict => "Conflict",
+                FileSyncState.Error => "Sync Error",
+                _ => "Sync"
+            };
     }
 
     public DocumentRecord Record { get; }
@@ -166,4 +336,6 @@ public sealed class HomeDocumentItem
     public string LastOpenedDisplay { get; }
     public string FavoriteButtonLabel { get; }
     public string FavoriteButtonName { get; }
+    public bool SyncBadgeVisible { get; }
+    public string SyncBadgeText { get; }
 }

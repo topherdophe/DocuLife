@@ -2,6 +2,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -18,6 +19,10 @@ using DocuLife.Core.Licensing;
 using DocuLife.Core.Settings;
 using DocuLife.Core.Storage;
 using DocuLife.Editor;
+using DocuLife.Sync;
+using DocuLife.Sync.Auth;
+using DocuLife.Sync.Drive;
+using DocuLife.Sync.Engine;
 using Microsoft.Win32;
 using Serilog;
 
@@ -43,11 +48,19 @@ public partial class MainWindow : Window
     private readonly IDocumentExporter _documentExporter;
     private readonly IExportHistoryStore _exportHistoryStore;
     private readonly FileAssociationService _fileAssociationService;
+    private readonly IAccountTokenStore _accountTokenStore;
+    private readonly IGoogleAuthService _googleAuthService;
+    private readonly IDrivePickerService _drivePickerService;
+    private readonly IGoogleDriveClient _driveClient;
+    private readonly ISyncEngine _syncEngine;
+    private readonly INetworkStatusProvider _networkStatusProvider;
+    private readonly IOAuthConfigProvider _oauthConfigProvider;
 
     private readonly ObservableCollection<DocumentTabViewModel> _openTabs = [];
     private readonly HashSet<string> _tabsWithRecovery = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _autosaveLock = new(1, 1);
     private readonly DispatcherTimer _autosaveTimer;
+    private readonly DispatcherTimer _syncPollTimer;
 
     private AppSettings _settings;
     private AppThemePreference _currentTheme;
@@ -70,6 +83,10 @@ public partial class MainWindow : Window
     private bool _allowClose;
     private bool _isClosingInProgress;
     private string? _pendingNotificationUrl;
+    private string? _lastConflictCopyPath;
+    private string? _lastAdminBlockedClientId;
+    private DateTimeOffset _lastFocusPullUtc = DateTimeOffset.MinValue;
+    private bool _syncInitialized;
 
     private int _lastFindMatchCount;
     private int _lastFindActiveIndex = -1;
@@ -94,7 +111,14 @@ public partial class MainWindow : Window
         IDocumentFormatConverter formatConverter,
         IDocumentExporter documentExporter,
         IExportHistoryStore exportHistoryStore,
-        FileAssociationService fileAssociationService)
+        FileAssociationService fileAssociationService,
+        IAccountTokenStore accountTokenStore,
+        IGoogleAuthService googleAuthService,
+        IDrivePickerService drivePickerService,
+        IGoogleDriveClient driveClient,
+        ISyncEngine syncEngine,
+        INetworkStatusProvider networkStatusProvider,
+        IOAuthConfigProvider oauthConfigProvider)
     {
         _appPaths = appPaths ?? throw new ArgumentNullException(nameof(appPaths));
         _settingsStore = settingsStore ?? throw new ArgumentNullException(nameof(settingsStore));
@@ -106,6 +130,25 @@ public partial class MainWindow : Window
         _documentExporter = documentExporter ?? throw new ArgumentNullException(nameof(documentExporter));
         _exportHistoryStore = exportHistoryStore ?? throw new ArgumentNullException(nameof(exportHistoryStore));
         _fileAssociationService = fileAssociationService ?? throw new ArgumentNullException(nameof(fileAssociationService));
+        _accountTokenStore = accountTokenStore ?? throw new ArgumentNullException(nameof(accountTokenStore));
+        _googleAuthService = googleAuthService ?? throw new ArgumentNullException(nameof(googleAuthService));
+        _drivePickerService = drivePickerService ?? throw new ArgumentNullException(nameof(drivePickerService));
+        _driveClient = driveClient ?? throw new ArgumentNullException(nameof(driveClient));
+        _syncEngine = syncEngine ?? throw new ArgumentNullException(nameof(syncEngine));
+        _networkStatusProvider = networkStatusProvider ?? throw new ArgumentNullException(nameof(networkStatusProvider));
+        _oauthConfigProvider = oauthConfigProvider ?? throw new ArgumentNullException(nameof(oauthConfigProvider));
+
+        if (_syncEngine is SyncEngine concreteSync)
+        {
+            concreteSync.SetOpenTabDirtyCheck(IsOpenTabDirtyByPath);
+        }
+
+        _syncEngine.ConflictDetected += OnSyncConflictDetected;
+        _syncEngine.AccountReauthRequired += OnAccountReauthRequired;
+        _syncEngine.AdminBlocked += OnSyncAdminBlocked;
+        _syncEngine.DocumentUpdatedFromRemote += OnDocumentUpdatedFromRemote;
+        _syncEngine.SyncStateChanged += OnSyncStateChanged;
+        _networkStatusProvider.OnlineChanged += OnNetworkOnlineChanged;
 
         _suppressToggleHandlers = true;
         try
@@ -138,6 +181,13 @@ public partial class MainWindow : Window
         _autosaveTimer.Tick += OnAutosaveTimerTick;
         _autosaveTimer.Start();
 
+        _syncPollTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromSeconds(60)
+        };
+        _syncPollTimer.Tick += OnSyncPollTimerTick;
+        _syncPollTimer.Start();
+
         Loaded += OnWindowLoadedAsync;
     }
 
@@ -165,6 +215,9 @@ public partial class MainWindow : Window
 
         try
         {
+            await _syncEngine.InitializeAsync();
+            _syncInitialized = true;
+
             await HandleStartupRecoveryAsync();
 
             if (!string.IsNullOrWhiteSpace(_startupFilePath) && File.Exists(_startupFilePath))
@@ -186,6 +239,12 @@ public partial class MainWindow : Window
                         await OpenFilePathAsync(path);
                     }
                 }
+            }
+
+            if (_networkStatusProvider.IsOnline)
+            {
+                _ = SafeFlushQueueAsync();
+                _ = SafePullChangesAsync();
             }
         }
         catch (Exception ex)
@@ -430,7 +489,7 @@ public partial class MainWindow : Window
 
         if (string.Equals(ext, ".gdoc", StringComparison.OrdinalIgnoreCase))
         {
-            HandleGdocOpen(fullPath);
+            await HandleGdocOpenAsync(fullPath);
             return;
         }
 
@@ -467,7 +526,9 @@ public partial class MainWindow : Window
             DocumentRecord? existingRecord = _documentIndex.GetByLocalPath(fullPath);
             tab.IsFavorite = existingRecord?.IsFavorite ?? false;
             _documentIndex.MarkOpened(fullPath);
+            tab.ApplySyncRecord(_documentIndex.GetByLocalPath(fullPath));
             RefreshHomeLists();
+            UpdateSyncToolbarUi();
 
             if (requiresSaveAs && suggestedSavePath is not null)
             {
@@ -482,8 +543,10 @@ public partial class MainWindow : Window
         }
     }
 
-    private void HandleGdocOpen(string fullPath)
+    private async Task HandleGdocOpenAsync(string fullPath)
     {
+        string? attemptedEmail = null;
+        string? metaEmail = null;
         try
         {
             string json = File.ReadAllText(fullPath);
@@ -493,17 +556,69 @@ public partial class MainWindow : Window
                 return;
             }
 
+            metaEmail = meta.Email;
+            IReadOnlyList<GoogleAccountRecord> accounts = _accountTokenStore.GetAccounts();
+            GoogleAccountRecord? chosenAccount = null;
+            if (!string.IsNullOrWhiteSpace(meta.Email))
+            {
+                GoogleAccountRecord? matchedAccount = accounts.FirstOrDefault(a =>
+                    string.Equals(a.Email, meta.Email, StringComparison.OrdinalIgnoreCase));
+                if (matchedAccount is not null)
+                {
+                    if (matchedAccount.NeedsReauth)
+                    {
+                        OnAccountReauthRequired(
+                            this,
+                            new AccountReauthEventArgs(matchedAccount.Email, "Google access was revoked."));
+                        return;
+                    }
+
+                    chosenAccount = matchedAccount;
+                }
+            }
+
+            chosenAccount ??= accounts.FirstOrDefault(a => !a.NeedsReauth);
+
+            if (chosenAccount is not null)
+            {
+                attemptedEmail = chosenAccount.Email;
+                string title = Path.GetFileNameWithoutExtension(fullPath);
+                var picked = new PickedDriveFile(
+                    FileId: meta.DocId,
+                    Name: string.IsNullOrWhiteSpace(title) ? meta.DocId : title,
+                    MimeType: DrivePickerService.GoogleDocMimeType,
+                    IsNativeGoogleDoc: true);
+                DocumentRecord record = await _syncEngine.OpenFromDriveAsync(
+                    chosenAccount.Email,
+                    picked,
+                    GetDriveDownloadDirectory());
+                await OpenFilePathAsync(record.LocalPath);
+                return;
+            }
+
             string accountNote = string.IsNullOrWhiteSpace(meta.Email) ? string.Empty : $" (Account: {meta.Email})";
-            string message = $"Google Drive Sync activates in Phase 5. '{Path.GetFileName(fullPath)}' points to Google Doc '{meta.DocId}'{accountNote}.";
+            string message = $"Sign in via Accounts to open '{Path.GetFileName(fullPath)}' (Google Doc '{meta.DocId}'{accountNote}) in DocuLife.";
             ShowNotification(
                 message,
                 actionLabel: string.IsNullOrWhiteSpace(meta.Url) ? null : "Open in Browser",
                 actionUrl: meta.Url);
         }
+        catch (DriveTokenRevokedException ex)
+        {
+            OnAccountReauthRequired(
+                this,
+                new AccountReauthEventArgs(ex.AccountEmail ?? attemptedEmail ?? metaEmail ?? string.Empty, ex.Message));
+        }
+        catch (DriveAdminBlockedException ex)
+        {
+            OnSyncAdminBlocked(
+                this,
+                new AdminBlockedEventArgs(attemptedEmail ?? metaEmail ?? string.Empty, ex.OAuthClientId ?? string.Empty, ex.Message));
+        }
         catch (Exception ex)
         {
-            Log.Error(ex, "Failed to parse .gdoc file {Path}", fullPath);
-            ShowNotification($"Could not read .gdoc file: {ex.Message}");
+            Log.Error(ex, "Failed to open .gdoc file {Path}", fullPath);
+            ShowNotification($"Could not open .gdoc file: {ex.Message}");
         }
     }
 
@@ -588,6 +703,13 @@ public partial class MainWindow : Window
             _tabsWithRecovery.Remove(tab.TabId);
 
             _documentIndex.MarkOpened(targetPath);
+            DocumentRecord? savedRecord = _documentIndex.GetByLocalPath(targetPath);
+            tab.ApplySyncRecord(savedRecord);
+            if (savedRecord?.SyncEnabled == true)
+            {
+                _syncEngine.SchedulePush(targetPath, IsOpenTabDirtyByPath);
+            }
+
             RefreshHomeLists();
             UpdateWorkspaceLayout();
             return true;
@@ -802,6 +924,34 @@ public partial class MainWindow : Window
 
         UpdateStatusFromActiveTab();
         UpdateActionButtonsEnabled();
+        UpdateSyncToolbarUi();
+    }
+
+    private void UpdateSyncToolbarUi()
+    {
+        DocumentTabViewModel? active = ActiveTab;
+        if (_isHomeActive || active is null)
+        {
+            SyncToolbarRow.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        SyncToolbarRow.Visibility = Visibility.Visible;
+        SetToggleChecked(SyncToggleButton, active.SyncEnabled);
+
+        bool canEdit = _trialService.GetStatus().CanEdit;
+        bool hasPath = !string.IsNullOrWhiteSpace(active.FilePath);
+        SyncToggleButton.IsEnabled = canEdit;
+        SyncFolderButton.IsEnabled = hasPath && !active.IsNativeGoogleDoc && canEdit;
+        SyncNowButton.IsEnabled = active.SyncEnabled && hasPath && !active.IsNativeGoogleDoc && canEdit;
+        MakeGoogleDocsCopyButton.IsEnabled = hasPath && !active.IsNativeGoogleDoc && canEdit;
+        ReplaceGoogleDocButton.Visibility = active.IsNativeGoogleDoc ? Visibility.Visible : Visibility.Collapsed;
+        ReplaceGoogleDocButton.IsEnabled = active.IsNativeGoogleDoc &&
+                                           hasPath &&
+                                           !string.IsNullOrWhiteSpace(active.DriveFileId) &&
+                                           !string.IsNullOrWhiteSpace(active.AccountEmail) &&
+                                           canEdit;
+        ActiveSyncStatusText.Text = active.SyncStatusTooltip;
     }
 
     private void UpdateStatusFromActiveTab()
@@ -841,6 +991,7 @@ public partial class MainWindow : Window
         ZoomOutButton.IsEnabled = hasActiveDoc;
         ZoomFitButton.IsEnabled = hasActiveDoc;
         ZoomSelector.IsEnabled = hasActiveDoc;
+        UpdateSyncToolbarUi();
     }
 
     private void UpdateTrialUi()
@@ -2175,6 +2326,719 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void OnWindowActivated(object? sender, EventArgs e)
+    {
+        if (_isBenchmarkMode || !_syncInitialized || _isClosingInProgress || _allowClose)
+        {
+            return;
+        }
+
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        if (now - _lastFocusPullUtc < TimeSpan.FromSeconds(5))
+        {
+            return;
+        }
+
+        _lastFocusPullUtc = now;
+        await SafePullChangesAsync();
+    }
+
+    private async void OnSyncPollTimerTick(object? sender, EventArgs e)
+    {
+        if (!_isBenchmarkMode && _syncInitialized && !_isClosingInProgress && !_allowClose)
+        {
+            await SafePullChangesAsync();
+        }
+    }
+
+    private async void OnNetworkOnlineChanged(object? sender, bool isOnline)
+    {
+        if (!isOnline || _isBenchmarkMode || !_syncInitialized || _isClosingInProgress || _allowClose)
+        {
+            return;
+        }
+
+        await Dispatcher.InvokeAsync(async () =>
+        {
+            await SafeFlushQueueAsync();
+            await SafePullChangesAsync();
+        });
+    }
+
+    private bool IsOpenTabDirtyByPath(string localPath)
+    {
+        if (Dispatcher.CheckAccess())
+        {
+            return _openTabs.Any(t =>
+                string.Equals(t.FilePath, localPath, StringComparison.OrdinalIgnoreCase) && t.IsDirty);
+        }
+
+        return Dispatcher.Invoke(() => _openTabs.Any(t =>
+            string.Equals(t.FilePath, localPath, StringComparison.OrdinalIgnoreCase) && t.IsDirty));
+    }
+
+    private async Task SafePullChangesAsync()
+    {
+        if (!_networkStatusProvider.IsOnline)
+        {
+            return;
+        }
+
+        try
+        {
+            await _syncEngine.PullChangesAsync(IsOpenTabDirtyByPath);
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Background PullChangesAsync failed");
+        }
+    }
+
+    private async Task SafeFlushQueueAsync()
+    {
+        if (!_networkStatusProvider.IsOnline)
+        {
+            return;
+        }
+
+        try
+        {
+            await _syncEngine.FlushQueueAsync(IsOpenTabDirtyByPath);
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Background FlushQueueAsync failed");
+        }
+    }
+
+    private string GetDriveDownloadDirectory() =>
+        Path.Combine(_appPaths.RootDirectory, "DriveDocs");
+
+    private void OnOpenAccountsClick(object sender, RoutedEventArgs e)
+    {
+        OpenAccountsDialog();
+    }
+
+    private bool OpenAccountsDialog()
+    {
+        var dialog = new AccountsDialog(_accountTokenStore, _googleAuthService, _oauthConfigProvider, _currentTheme)
+        {
+            Owner = this
+        };
+        dialog.ShowDialog();
+        if (dialog.AccountsChanged)
+        {
+            if (_accountTokenStore.GetAccounts().All(a => !a.NeedsReauth))
+            {
+                ReauthBanner.Visibility = Visibility.Collapsed;
+            }
+
+            UpdateSyncToolbarUi();
+        }
+
+        return dialog.AccountsChanged;
+    }
+
+    private async void OnOpenFromDriveClick(object sender, RoutedEventArgs e)
+    {
+        IReadOnlyList<GoogleAccountRecord> accounts = _accountTokenStore.GetAccounts();
+        if (accounts.Count == 0)
+        {
+            OpenAccountsDialog();
+            accounts = _accountTokenStore.GetAccounts();
+            if (accounts.Count == 0)
+            {
+                return;
+            }
+        }
+
+        List<GoogleAccountRecord> activeAccounts = accounts.Where(a => !a.NeedsReauth).ToList();
+        if (activeAccounts.Count > 1)
+        {
+            var menu = new ContextMenu
+            {
+                PlacementTarget = OpenFromDriveButton,
+                Placement = PlacementMode.Bottom
+            };
+            AutomationProperties.SetAutomationId(menu, "OpenFromDriveAccountMenu");
+            AutomationProperties.SetName(menu, "Choose Google Account");
+
+            foreach (GoogleAccountRecord acct in activeAccounts)
+            {
+                var item = new MenuItem
+                {
+                    Header = acct.Email
+                };
+                AutomationProperties.SetName(item, $"Open from Drive ({acct.Email})");
+                string email = acct.Email;
+                item.Click += async (_, _) => await OpenFromDriveForAccountAsync(email);
+                menu.Items.Add(item);
+            }
+
+            menu.IsOpen = true;
+            return;
+        }
+
+        GoogleAccountRecord account = activeAccounts.Count == 1 ? activeAccounts[0] : accounts[0];
+        await OpenFromDriveForAccountAsync(account.Email);
+    }
+
+    private async Task OpenFromDriveForAccountAsync(string accountEmail)
+    {
+        try
+        {
+            IReadOnlyList<PickedDriveFile> picked = await _drivePickerService.PickFilesAsync(accountEmail);
+            foreach (PickedDriveFile file in picked)
+            {
+                DocumentRecord record = await _syncEngine.OpenFromDriveAsync(
+                    accountEmail,
+                    file,
+                    GetDriveDownloadDirectory());
+                await OpenFilePathAsync(record.LocalPath);
+            }
+        }
+        catch (DriveTokenRevokedException ex)
+        {
+            OnAccountReauthRequired(this, new AccountReauthEventArgs(ex.AccountEmail ?? accountEmail, "Google access was revoked."));
+        }
+        catch (DriveAdminBlockedException ex)
+        {
+            OnSyncAdminBlocked(this, new AdminBlockedEventArgs(accountEmail, ex.OAuthClientId ?? string.Empty, ex.Message));
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Open from Drive failed for {Email}", accountEmail);
+            ShowNotification($"Open from Drive failed: {ex.Message}");
+        }
+    }
+
+    private async void OnSyncToggleChecked(object sender, RoutedEventArgs e)
+    {
+        if (_suppressToggleHandlers)
+        {
+            return;
+        }
+
+        if (ActiveTab is not { } active)
+        {
+            SetToggleChecked(SyncToggleButton, false);
+            return;
+        }
+
+        if (!_trialService.GetStatus().CanEdit)
+        {
+            SetToggleChecked(SyncToggleButton, false);
+            ShowNotification("Trial expired — enabling Google Drive sync is disabled in read-only mode.");
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(active.FilePath))
+        {
+            bool saved = await SaveTabAsync(active, forceSaveAs: false);
+            if (!saved || string.IsNullOrWhiteSpace(active.FilePath))
+            {
+                SetToggleChecked(SyncToggleButton, false);
+                return;
+            }
+        }
+
+        IReadOnlyList<GoogleAccountRecord> accounts = _accountTokenStore.GetAccounts();
+        if (accounts.Count == 0)
+        {
+            OpenAccountsDialog();
+            accounts = _accountTokenStore.GetAccounts();
+            if (accounts.Count == 0)
+            {
+                SetToggleChecked(SyncToggleButton, false);
+                return;
+            }
+        }
+
+        GoogleAccountRecord targetAccount = accounts.FirstOrDefault(a =>
+            string.Equals(a.Email, active.AccountEmail, StringComparison.OrdinalIgnoreCase))
+            ?? accounts.FirstOrDefault(a => !a.NeedsReauth)
+            ?? accounts[0];
+
+        try
+        {
+            await _syncEngine.EnableSyncAsync(
+                active.FilePath,
+                targetAccount.Email,
+                active.DriveFolderId,
+                active.DriveFolderName);
+            active.ApplySyncRecord(_documentIndex.GetByLocalPath(active.FilePath));
+            UpdateSyncToolbarUi();
+            RefreshHomeLists();
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Failed to enable sync for {Path}", active.FilePath);
+            SetToggleChecked(SyncToggleButton, false);
+            ShowNotification($"Could not enable Google Drive sync: {ex.Message}");
+        }
+    }
+
+    private async void OnSyncToggleUnchecked(object sender, RoutedEventArgs e)
+    {
+        if (_suppressToggleHandlers)
+        {
+            return;
+        }
+
+        if (ActiveTab is not { FilePath: not null } active)
+        {
+            return;
+        }
+
+        try
+        {
+            await _syncEngine.DisableSyncAsync(active.FilePath);
+            active.ApplySyncRecord(_documentIndex.GetByLocalPath(active.FilePath));
+            UpdateSyncToolbarUi();
+            RefreshHomeLists();
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Failed to disable sync for {Path}", active.FilePath);
+            ShowNotification($"Could not disable sync: {ex.Message}");
+        }
+    }
+
+    private async void OnChooseDriveFolderClick(object sender, RoutedEventArgs e)
+    {
+        if (ActiveTab is not { FilePath: not null } active ||
+            SyncFolderButton.ContextMenu is not { } menu)
+        {
+            return;
+        }
+
+        string targetPath = active.FilePath;
+
+        IReadOnlyList<GoogleAccountRecord> accounts = _accountTokenStore.GetAccounts();
+        if (accounts.Count == 0)
+        {
+            OpenAccountsDialog();
+            accounts = _accountTokenStore.GetAccounts();
+            if (accounts.Count == 0)
+            {
+                return;
+            }
+        }
+
+        var items = new List<MenuItem>();
+        foreach (GoogleAccountRecord account in accounts)
+        {
+            string accountEmail = account.Email;
+            var rootItem = new MenuItem
+            {
+                Header = $"{accountEmail} — My Drive (Root)"
+            };
+            rootItem.Click += async (_, _) => await AssignDriveTargetAsync(targetPath, accountEmail, null, "My Drive");
+            items.Add(rootItem);
+
+            if (!account.NeedsReauth && _networkStatusProvider.IsOnline)
+            {
+                try
+                {
+                    IReadOnlyList<DriveFolder> folders = await _driveClient.ListFoldersAsync(accountEmail);
+                    foreach (DriveFolder folder in folders)
+                    {
+                        string folderId = folder.FolderId;
+                        string folderName = folder.Name;
+                        var folderItem = new MenuItem
+                        {
+                            Header = $"{accountEmail} — {folderName}"
+                        };
+                        folderItem.Click += async (_, _) =>
+                            await AssignDriveTargetAsync(targetPath, accountEmail, folderId, folderName);
+                        items.Add(folderItem);
+                    }
+                }
+                catch (DriveTokenRevokedException ex)
+                {
+                    OnAccountReauthRequired(
+                        this,
+                        new AccountReauthEventArgs(ex.AccountEmail ?? accountEmail, ex.Message));
+                }
+                catch (DriveAdminBlockedException ex)
+                {
+                    OnSyncAdminBlocked(
+                        this,
+                        new AdminBlockedEventArgs(accountEmail, ex.OAuthClientId ?? string.Empty, ex.Message));
+                }
+                catch (Exception ex)
+                {
+                    Log.Warning(ex, "Failed to list Drive folders for {Email}", accountEmail);
+                }
+            }
+        }
+
+        if (_isHomeActive ||
+            ActiveTab is not { FilePath: not null } currentActive ||
+            !string.Equals(currentActive.FilePath, targetPath, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        menu.Items.Clear();
+        foreach (MenuItem item in items)
+        {
+            menu.Items.Add(item);
+        }
+
+        menu.PlacementTarget = SyncFolderButton;
+        menu.IsOpen = true;
+    }
+
+    private async Task AssignDriveTargetAsync(
+        string targetPath,
+        string accountEmail,
+        string? folderId,
+        string folderName)
+    {
+        if (string.IsNullOrWhiteSpace(targetPath))
+        {
+            return;
+        }
+
+        try
+        {
+            await _syncEngine.EnableSyncAsync(targetPath, accountEmail, folderId, folderName);
+            DocumentRecord? record = _documentIndex.GetByLocalPath(targetPath);
+            foreach (DocumentTabViewModel openTab in _openTabs)
+            {
+                if (string.Equals(openTab.FilePath, targetPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    openTab.ApplySyncRecord(record);
+                }
+            }
+
+            UpdateSyncToolbarUi();
+            RefreshHomeLists();
+        }
+        catch (DriveTokenRevokedException ex)
+        {
+            OnAccountReauthRequired(this, new AccountReauthEventArgs(ex.AccountEmail ?? accountEmail, ex.Message));
+        }
+        catch (DriveAdminBlockedException ex)
+        {
+            OnSyncAdminBlocked(this, new AdminBlockedEventArgs(accountEmail, ex.OAuthClientId ?? string.Empty, ex.Message));
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Failed to assign Drive folder for {Path}", targetPath);
+            ShowNotification($"Could not update Drive folder: {ex.Message}");
+        }
+    }
+
+    private async void OnSyncNowClick(object sender, RoutedEventArgs e)
+    {
+        if (ActiveTab is not { FilePath: not null } active)
+        {
+            return;
+        }
+
+        if (!_trialService.GetStatus().CanEdit)
+        {
+            ShowNotification("Trial expired — syncing changes is disabled in read-only mode.");
+            return;
+        }
+
+        string targetPath = active.FilePath;
+        bool isDirty = active.IsDirty;
+
+        try
+        {
+            SyncAction action = await _syncEngine.SyncFileNowAsync(targetPath, isDirty);
+            DocumentRecord? record = _documentIndex.GetByLocalPath(targetPath);
+            foreach (DocumentTabViewModel openTab in _openTabs)
+            {
+                if (string.Equals(openTab.FilePath, targetPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    openTab.ApplySyncRecord(record);
+                }
+            }
+
+            UpdateSyncToolbarUi();
+            RefreshHomeLists();
+
+            string statusMessage = record?.SyncState switch
+            {
+                FileSyncState.Pending => "Queued for sync (offline).",
+                FileSyncState.Error => string.IsNullOrWhiteSpace(record.LastError) ? "Sync failed." : record.LastError,
+                FileSyncState.Conflict => "Sync conflict detected — both copies kept.",
+                _ when action == SyncAction.None => "Already up to date.",
+                _ => $"Sync finished ({action})."
+            };
+            ShowNotification(statusMessage);
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Sync now failed for {Path}", targetPath);
+            ShowNotification($"Sync failed: {ex.Message}");
+        }
+    }
+
+    private async void OnMakeGoogleDocsCopyClick(object sender, RoutedEventArgs e)
+    {
+        if (ActiveTab is not { FilePath: not null } active)
+        {
+            return;
+        }
+
+        if (active.IsDirty)
+        {
+            bool saved = await SaveTabAsync(active, forceSaveAs: false);
+            if (!saved || string.IsNullOrWhiteSpace(active.FilePath))
+            {
+                return;
+            }
+        }
+
+        string targetPath = active.FilePath;
+        string? folderId = active.DriveFolderId;
+
+        IReadOnlyList<GoogleAccountRecord> accounts = _accountTokenStore.GetAccounts();
+        if (accounts.Count == 0)
+        {
+            OpenAccountsDialog();
+            accounts = _accountTokenStore.GetAccounts();
+            if (accounts.Count == 0)
+            {
+                return;
+            }
+        }
+
+        GoogleAccountRecord account = accounts.FirstOrDefault(a =>
+            string.Equals(a.Email, active.AccountEmail, StringComparison.OrdinalIgnoreCase))
+            ?? accounts.FirstOrDefault(a => !a.NeedsReauth)
+            ?? accounts[0];
+
+        try
+        {
+            string docId = await _syncEngine.AlsoMakeGoogleDocsCopyAsync(
+                targetPath,
+                account.Email,
+                folderId);
+            string url = $"https://docs.google.com/document/d/{docId}/edit";
+            ShowNotification(
+                $"Created Google Docs copy '{docId}'. Your local .docx remains unchanged.",
+                actionLabel: "Open Google Doc",
+                actionUrl: url);
+        }
+        catch (DriveTokenRevokedException ex)
+        {
+            OnAccountReauthRequired(
+                this,
+                new AccountReauthEventArgs(ex.AccountEmail ?? account.Email, ex.Message));
+        }
+        catch (DriveAdminBlockedException ex)
+        {
+            OnSyncAdminBlocked(
+                this,
+                new AdminBlockedEventArgs(account.Email, ex.OAuthClientId ?? string.Empty, ex.Message));
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Failed to create Google Docs copy for {Path}", targetPath);
+            ShowNotification($"Could not create Google Docs copy: {ex.Message}");
+        }
+    }
+
+    private async void OnReplaceGoogleDocClick(object sender, RoutedEventArgs e)
+    {
+        if (ActiveTab is not { FilePath: not null, DriveFileId: not null, AccountEmail: not null } active ||
+            !active.IsNativeGoogleDoc)
+        {
+            return;
+        }
+
+        MessageBoxResult confirm = MessageBox.Show(
+            this,
+            "Replace the Google Doc with your local version? Any comments and suggestions in the Google Doc will be lost.",
+            "Replace Google Doc?",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+
+        if (confirm != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        if (active.IsDirty)
+        {
+            bool saved = await SaveTabAsync(active, forceSaveAs: false);
+            if (!saved || string.IsNullOrWhiteSpace(active.FilePath))
+            {
+                return;
+            }
+        }
+
+        string targetPath = active.FilePath;
+        string accountEmail = active.AccountEmail;
+        string driveFileId = active.DriveFileId;
+        string displayName = active.DisplayName;
+
+        try
+        {
+            await _syncEngine.ReplaceGoogleDocAsync(targetPath, accountEmail, driveFileId);
+            DocumentRecord? record = _documentIndex.GetByLocalPath(targetPath);
+            foreach (DocumentTabViewModel openTab in _openTabs)
+            {
+                if (string.Equals(openTab.FilePath, targetPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    openTab.ApplySyncRecord(record);
+                }
+            }
+
+            UpdateSyncToolbarUi();
+            ShowNotification($"Replaced Google Doc '{displayName}' with local .docx version.");
+        }
+        catch (DriveTokenRevokedException ex)
+        {
+            OnAccountReauthRequired(
+                this,
+                new AccountReauthEventArgs(ex.AccountEmail ?? accountEmail, ex.Message));
+        }
+        catch (DriveAdminBlockedException ex)
+        {
+            OnSyncAdminBlocked(
+                this,
+                new AdminBlockedEventArgs(accountEmail, ex.OAuthClientId ?? string.Empty, ex.Message));
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Replace Google Doc failed for {Path}", targetPath);
+            ShowNotification($"Replace Google Doc failed: {ex.Message}");
+        }
+    }
+
+    private void OnSyncStateChanged(object? sender, string localPath)
+    {
+        Dispatcher.InvokeAsync(() =>
+        {
+            DocumentRecord? record = _documentIndex.GetByLocalPath(localPath);
+            foreach (DocumentTabViewModel tab in _openTabs)
+            {
+                if (string.Equals(tab.FilePath, localPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    tab.ApplySyncRecord(record);
+                }
+            }
+
+            UpdateSyncToolbarUi();
+            RefreshHomeLists();
+        });
+    }
+
+    private void OnDocumentUpdatedFromRemote(object? sender, DocumentSyncedEventArgs e)
+    {
+        Dispatcher.InvokeAsync(async () =>
+        {
+            DocumentTabViewModel? tab = _openTabs.FirstOrDefault(t =>
+                string.Equals(t.FilePath, e.LocalPath, StringComparison.OrdinalIgnoreCase));
+            if (tab is not null && !tab.IsDirty && File.Exists(e.LocalPath))
+            {
+                try
+                {
+                    byte[] bytes = await File.ReadAllBytesAsync(e.LocalPath);
+                    await tab.Engine.LoadAsync(bytes, tab.DisplayName);
+                    tab.Engine.MarkClean();
+                    tab.ApplySyncRecord(_documentIndex.GetByLocalPath(e.LocalPath));
+                    UpdateSyncToolbarUi();
+                    ShowNotification($"Updated '{tab.DisplayName}' from Google Drive.");
+                }
+                catch (Exception ex)
+                {
+                    Log.Warning(ex, "Failed to reload tab after remote update: {Path}", e.LocalPath);
+                }
+            }
+        });
+    }
+
+    private void OnSyncConflictDetected(object? sender, SyncConflictEventArgs e)
+    {
+        Dispatcher.InvokeAsync(() =>
+        {
+            _lastConflictCopyPath = e.ConflictCopyPath;
+            ConflictBannerText.Text =
+                $"Sync conflict for '{Path.GetFileName(e.LocalPath)}'. Both copies were kept: '{Path.GetFileName(e.ConflictCopyPath)}'.";
+            ConflictBanner.Visibility = Visibility.Visible;
+        });
+    }
+
+    private void OnAccountReauthRequired(object? sender, AccountReauthEventArgs e)
+    {
+        Dispatcher.InvokeAsync(() =>
+        {
+            ReauthBannerText.Text =
+                $"Google access was revoked for {e.AccountEmail}. Sign in again to resume sync.";
+            ReauthBanner.Visibility = Visibility.Visible;
+        });
+    }
+
+    private void OnSyncAdminBlocked(object? sender, AdminBlockedEventArgs e)
+    {
+        Dispatcher.InvokeAsync(() =>
+        {
+            _lastAdminBlockedClientId = e.ClientId;
+            AdminBlockedBannerText.Text = string.IsNullOrWhiteSpace(e.Message)
+                ? SyncRules.FormatAdminBlockedMessage(e.ClientId)
+                : e.Message;
+            AdminBlockedBanner.Visibility = Visibility.Visible;
+        });
+    }
+
+    private void OnAdminBlockedCopyClientIdClick(object sender, RoutedEventArgs e)
+    {
+        string clientId = _lastAdminBlockedClientId ?? _oauthConfigProvider.GetConfig()?.ClientId ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(clientId))
+        {
+            ShowNotification("No OAuth Client ID is configured.");
+            return;
+        }
+
+        try
+        {
+            Clipboard.SetText(clientId);
+            ShowNotification($"Copied OAuth Client ID ({clientId}) to clipboard.");
+        }
+        catch (Exception ex)
+        {
+            ShowNotification($"Could not copy Client ID: {ex.Message}");
+        }
+    }
+
+    private void OnAdminBlockedGuideClick(object sender, RoutedEventArgs e)
+    {
+        string url = _oauthConfigProvider.GetConfig()?.AdminGuideUrl ?? "https://doculife.app/admin-guide";
+        try
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            ShowNotification($"Could not open Admin Guide: {ex.Message}");
+        }
+    }
+
+    private void OnDismissAdminBlockedBannerClick(object sender, RoutedEventArgs e) =>
+        AdminBlockedBanner.Visibility = Visibility.Collapsed;
+
+    private void OnDismissReauthBannerClick(object sender, RoutedEventArgs e) =>
+        ReauthBanner.Visibility = Visibility.Collapsed;
+
+    private async void OnOpenConflictCopyClick(object sender, RoutedEventArgs e)
+    {
+        if (!string.IsNullOrWhiteSpace(_lastConflictCopyPath))
+        {
+            await OpenFilePathAsync(_lastConflictCopyPath);
+        }
+    }
+
+    private void OnDismissConflictBannerClick(object sender, RoutedEventArgs e) =>
+        ConflictBanner.Visibility = Visibility.Collapsed;
+
     private async void OnAutosaveTimerTick(object? sender, EventArgs e)
     {
         if (!_isBenchmarkMode && !_isClosingInProgress && !_allowClose)
@@ -2196,6 +3060,8 @@ public partial class MainWindow : Window
         if (_allowClose || _isBenchmarkMode)
         {
             _autosaveTimer.Stop();
+            _syncPollTimer.Stop();
+            DetachSyncHandlers();
             return;
         }
 
@@ -2210,6 +3076,8 @@ public partial class MainWindow : Window
         if (!needsAsyncCleanup)
         {
             _autosaveTimer.Stop();
+            _syncPollTimer.Stop();
+            DetachSyncHandlers();
             SaveWindowStateToSettings();
             DisposeAllTabs();
             return;
@@ -2277,6 +3145,8 @@ public partial class MainWindow : Window
             }
 
             SaveWindowStateToSettings();
+            _syncPollTimer.Stop();
+            DetachSyncHandlers();
             DisposeAllTabs();
             _allowClose = true;
             Close();
@@ -2287,6 +3157,16 @@ public partial class MainWindow : Window
             _isClosingInProgress = false;
             _autosaveTimer.Start();
         }
+    }
+
+    private void DetachSyncHandlers()
+    {
+        _syncEngine.ConflictDetected -= OnSyncConflictDetected;
+        _syncEngine.AccountReauthRequired -= OnAccountReauthRequired;
+        _syncEngine.AdminBlocked -= OnSyncAdminBlocked;
+        _syncEngine.DocumentUpdatedFromRemote -= OnDocumentUpdatedFromRemote;
+        _syncEngine.SyncStateChanged -= OnSyncStateChanged;
+        _networkStatusProvider.OnlineChanged -= OnNetworkOnlineChanged;
     }
 
     private void SaveWindowStateToSettings()

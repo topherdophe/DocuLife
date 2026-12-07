@@ -12,6 +12,7 @@
         PreviewKeyDown="OnWindowPreviewKeyDown"
         DragOver="OnWindowDragOver"
         Drop="OnWindowDrop"
+        Activated="OnWindowActivated"
         Deactivated="OnWindowDeactivated"
         Closing="OnWindowClosing"
         AutomationProperties.AutomationId="DocuLifeMainWindow"
@@ -237,11 +238,104 @@
                     <Button x:Name="SettingsButton"
                             Content="Settings"
                             Padding="10,5"
-                            Margin="0,0,0,2"
+                            Margin="0,0,4,2"
                             Click="OnOpenSettingsClick"
                             AutomationProperties.AutomationId="SettingsButton"
                             AutomationProperties.Name="Settings"
                             ToolTip="Open DocuLife Settings" />
+
+                    <Separator Style="{StaticResource {x:Static ToolBar.SeparatorStyleKey}}" Margin="2,2,8,2" />
+
+                    <Button x:Name="OpenFromDriveButton"
+                            Content="Open from Drive"
+                            Padding="10,5"
+                            Margin="0,0,4,2"
+                            Focusable="True"
+                            Click="OnOpenFromDriveClick"
+                            AutomationProperties.AutomationId="OpenFromDriveButton"
+                            AutomationProperties.Name="Open from Drive"
+                            ToolTip="Open a .docx or Google Doc from Google Drive" />
+                    <Button x:Name="AccountsButton"
+                            Content="Accounts"
+                            Padding="10,5"
+                            Margin="0,0,0,2"
+                            Focusable="True"
+                            Click="OnOpenAccountsClick"
+                            AutomationProperties.AutomationId="AccountsButton"
+                            AutomationProperties.Name="Google Accounts"
+                            ToolTip="Sign in or manage Google Drive accounts" />
+                </WrapPanel>
+            </Border>
+
+            <!-- Selective Google Drive Sync Bar (shown when a document tab is active) -->
+            <Border x:Name="SyncToolbarRow"
+                    Visibility="Collapsed"
+                    Padding="8,4"
+                    BorderThickness="0,0,0,1"
+                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                    AutomationProperties.AutomationId="SyncToolbar"
+                    AutomationProperties.Name="Google Drive Sync Bar">
+                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <ToggleButton x:Name="SyncToggleButton"
+                                  Content="Sync to Google Drive"
+                                  Padding="10,4"
+                                  Margin="0,0,6,2"
+                                  Focusable="True"
+                                  Checked="OnSyncToggleChecked"
+                                  Unchecked="OnSyncToggleUnchecked"
+                                  AutomationProperties.AutomationId="SyncToggleButton"
+                                  AutomationProperties.Name="Sync to Google Drive"
+                                  ToolTip="Toggle selective two-way Google Drive sync for this document" />
+                    <Button x:Name="SyncFolderButton"
+                            Content="Drive Folder ▾"
+                            Padding="10,4"
+                            Margin="0,0,6,2"
+                            Focusable="True"
+                            Click="OnChooseDriveFolderClick"
+                            AutomationProperties.AutomationId="SyncFolderButton"
+                            AutomationProperties.Name="Choose Drive Folder"
+                            ToolTip="Choose Google account and Drive destination folder">
+                        <Button.ContextMenu>
+                            <ContextMenu x:Name="DriveFolderMenu"
+                                         AutomationProperties.AutomationId="DriveFolderMenu"
+                                         AutomationProperties.Name="Drive Folder Menu" />
+                        </Button.ContextMenu>
+                    </Button>
+                    <Button x:Name="SyncNowButton"
+                            Content="Sync Now"
+                            Padding="10,4"
+                            Margin="0,0,8,2"
+                            Focusable="True"
+                            Click="OnSyncNowClick"
+                            AutomationProperties.AutomationId="SyncNowButton"
+                            AutomationProperties.Name="Sync Now"
+                            ToolTip="Sync this document with Google Drive now" />
+                    <TextBlock x:Name="ActiveSyncStatusText"
+                               Text="Local only"
+                               VerticalAlignment="Center"
+                               FontSize="12"
+                               Opacity="0.85"
+                               Margin="0,0,12,2"
+                               AutomationProperties.AutomationId="ActiveSyncStatusText" />
+                    <Button x:Name="MakeGoogleDocsCopyButton"
+                            Content="Google Docs Copy"
+                            Padding="10,4"
+                            Margin="0,0,6,2"
+                            Focusable="True"
+                            Click="OnMakeGoogleDocsCopyClick"
+                            AutomationProperties.AutomationId="MakeGoogleDocsCopyButton"
+                            AutomationProperties.Name="Make Google Docs Copy"
+                            ToolTip="Create a Google Docs copy in Drive while keeping this .docx synced" />
+                    <Button x:Name="ReplaceGoogleDocButton"
+                            Content="Replace Google Doc"
+                            Padding="10,4"
+                            Margin="0,0,0,2"
+                            Visibility="Collapsed"
+                            Focusable="True"
+                            Click="OnReplaceGoogleDocClick"
+                            AutomationProperties.AutomationId="ReplaceGoogleDocButton"
+                            AutomationProperties.Name="Replace Google Doc"
+                            ToolTip="Replace the linked Google Doc with your local .docx version" />
                 </WrapPanel>
             </Border>
 
@@ -308,6 +402,13 @@
                                                     ToolTip="{Binding ToolTipPath}"
                                                     AutomationProperties.AutomationId="{Binding TabAutomationId}"
                                                     AutomationProperties.Name="{Binding TabHeaderText}" />
+                                            <TextBlock Text="{Binding SyncStatusBadgeText}"
+                                                       FontSize="10"
+                                                       VerticalAlignment="Center"
+                                                       Opacity="0.75"
+                                                       Margin="2,0,4,0"
+                                                       Visibility="{Binding SyncEnabled, Converter={StaticResource BoolToVisibility}}"
+                                                       ToolTip="{Binding SyncStatusTooltip}" />
                                             <Button Content="×"
                                                     Padding="6,2"
                                                     Margin="2,0,0,0"
@@ -354,6 +455,140 @@
                             AutomationProperties.AutomationId="TrialActivateButton"
                             AutomationProperties.Name="Activate License"
                             ToolTip="Open Settings to activate your DocuLife license" />
+                </Grid>
+            </Border>
+
+            <!-- Admin-Blocked Sync Banner -->
+            <Border x:Name="AdminBlockedBanner"
+                    Visibility="Collapsed"
+                    Padding="12,8"
+                    BorderThickness="0,0,0,1"
+                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                    Background="#33D97706"
+                    AutomationProperties.AutomationId="AdminBlockedBanner"
+                    AutomationProperties.Name="Organization Blocked Google Drive Banner">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="AdminBlockedBannerText"
+                               Text="Your organisation blocks Drive access for this app. Editing still works on this PC."
+                               VerticalAlignment="Center"
+                               TextWrapping="Wrap"
+                               FontWeight="SemiBold"
+                               AutomationProperties.AutomationId="AdminBlockedBannerText" />
+                    <Button x:Name="AdminBlockedCopyClientIdButton"
+                            Grid.Column="1"
+                            Content="Copy Client ID"
+                            Padding="10,4"
+                            Margin="10,0,0,0"
+                            Focusable="True"
+                            Click="OnAdminBlockedCopyClientIdClick"
+                            AutomationProperties.AutomationId="AdminBlockedCopyClientIdButton"
+                            AutomationProperties.Name="Copy OAuth Client ID" />
+                    <Button x:Name="AdminBlockedGuideButton"
+                            Grid.Column="2"
+                            Content="Admin Guide"
+                            Padding="10,4"
+                            Margin="6,0,0,0"
+                            Focusable="True"
+                            Click="OnAdminBlockedGuideClick"
+                            AutomationProperties.AutomationId="AdminBlockedGuideButton"
+                            AutomationProperties.Name="Open Admin Guide" />
+                    <Button x:Name="AdminBlockedDismissButton"
+                            Grid.Column="3"
+                            Content="Dismiss"
+                            Padding="10,4"
+                            Margin="6,0,0,0"
+                            Focusable="True"
+                            Click="OnDismissAdminBlockedBannerClick"
+                            AutomationProperties.AutomationId="AdminBlockedDismissButton"
+                            AutomationProperties.Name="Dismiss Admin Blocked Banner" />
+                </Grid>
+            </Border>
+
+            <!-- Account Re-Auth Banner -->
+            <Border x:Name="ReauthBanner"
+                    Visibility="Collapsed"
+                    Padding="12,8"
+                    BorderThickness="0,0,0,1"
+                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                    Background="#33DC2626"
+                    AutomationProperties.AutomationId="ReauthBanner"
+                    AutomationProperties.Name="Google Sign-In Required Banner">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="ReauthBannerText"
+                               VerticalAlignment="Center"
+                               TextWrapping="Wrap"
+                               FontWeight="SemiBold"
+                               AutomationProperties.AutomationId="ReauthBannerText" />
+                    <Button x:Name="ReauthSignInButton"
+                            Grid.Column="1"
+                            Content="Sign in again"
+                            Padding="10,4"
+                            Margin="10,0,0,0"
+                            Focusable="True"
+                            Click="OnOpenAccountsClick"
+                            AutomationProperties.AutomationId="ReauthSignInButton"
+                            AutomationProperties.Name="Sign in again" />
+                    <Button x:Name="ReauthDismissButton"
+                            Grid.Column="2"
+                            Content="Dismiss"
+                            Padding="10,4"
+                            Margin="6,0,0,0"
+                            Focusable="True"
+                            Click="OnDismissReauthBannerClick"
+                            AutomationProperties.AutomationId="ReauthDismissButton"
+                            AutomationProperties.Name="Dismiss Reauth Banner" />
+                </Grid>
+            </Border>
+
+            <!-- Sync Conflict Banner -->
+            <Border x:Name="ConflictBanner"
+                    Visibility="Collapsed"
+                    Padding="12,8"
+                    BorderThickness="0,0,0,1"
+                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                    Background="#332563EB"
+                    AutomationProperties.AutomationId="ConflictBanner"
+                    AutomationProperties.Name="Sync Conflict Banner">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="ConflictBannerText"
+                               VerticalAlignment="Center"
+                               TextWrapping="Wrap"
+                               FontWeight="SemiBold"
+                               AutomationProperties.AutomationId="ConflictBannerText" />
+                    <Button x:Name="OpenConflictCopyButton"
+                            Grid.Column="1"
+                            Content="Open Conflict Copy"
+                            Padding="10,4"
+                            Margin="10,0,0,0"
+                            Focusable="True"
+                            Click="OnOpenConflictCopyClick"
+                            AutomationProperties.AutomationId="OpenConflictCopyButton"
+                            AutomationProperties.Name="Open Conflict Copy" />
+                    <Button x:Name="ConflictDismissButton"
+                            Grid.Column="2"
+                            Content="Dismiss"
+                            Padding="10,4"
+                            Margin="6,0,0,0"
+                            Focusable="True"
+                            Click="OnDismissConflictBannerClick"
+                            AutomationProperties.AutomationId="ConflictDismissButton"
+                            AutomationProperties.Name="Dismiss Conflict Banner" />
                 </Grid>
             </Border>
 
@@ -591,7 +826,14 @@
                                                     ToolTip="{Binding LocalPath}"
                                                     AutomationProperties.Name="{Binding FileName}">
                                                 <StackPanel>
-                                                    <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" />
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" />
+                                                        <TextBlock Text="{Binding SyncBadgeText}"
+                                                                   FontSize="10"
+                                                                   Opacity="0.8"
+                                                                   Margin="8,2,0,0"
+                                                                   Visibility="{Binding SyncBadgeVisible, Converter={StaticResource BoolToVisibility}}" />
+                                                    </StackPanel>
                                                     <TextBlock Text="{Binding DirectoryPath}" FontSize="11" Opacity="0.7" TextTrimming="CharacterEllipsis" />
                                                 </StackPanel>
                                             </Button>
@@ -641,7 +883,14 @@
                                                     ToolTip="{Binding LocalPath}"
                                                     AutomationProperties.Name="{Binding FileName}">
                                                 <StackPanel>
-                                                    <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" />
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" />
+                                                        <TextBlock Text="{Binding SyncBadgeText}"
+                                                                   FontSize="10"
+                                                                   Opacity="0.8"
+                                                                   Margin="8,2,0,0"
+                                                                   Visibility="{Binding SyncBadgeVisible, Converter={StaticResource BoolToVisibility}}" />
+                                                    </StackPanel>
                                                     <TextBlock Text="{Binding LocalPath}" FontSize="11" Opacity="0.7" TextTrimming="CharacterEllipsis" />
                                                     <TextBlock Text="{Binding LastOpenedDisplay}" FontSize="10" Opacity="0.55" />
                                                 </StackPanel>

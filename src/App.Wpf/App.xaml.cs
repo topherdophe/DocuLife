@@ -9,6 +9,7 @@ using DocuLife.Core.Export;
 using DocuLife.Core.Settings;
 using DocuLife.Core.Storage;
 using DocuLife.Sync;
+using DocuLife.Sync.Engine;
 using Microsoft.Extensions.DependencyInjection;
 using Serilog;
 
@@ -53,6 +54,11 @@ public partial class App : Application
 
         var exportHistory = _services.GetRequiredService<IExportHistoryStore>();
         exportHistory.Initialize();
+
+        if (string.IsNullOrWhiteSpace(cli.BenchmarkOut))
+        {
+            _services.GetRequiredService<ISyncQueueStore>().Initialize();
+        }
 
         AppSettings settings = _services.GetRequiredService<ISettingsStore>().Load();
         MicaHelper.ApplyApplicationTheme(settings.Theme);

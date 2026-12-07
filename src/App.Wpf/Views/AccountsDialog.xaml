@@ -1,0 +1,209 @@
+<Window x:Class="DocuLife.App.Views.AccountsDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Google Accounts — DocuLife"
+        Width="580"
+        Height="500"
+        MinWidth="460"
+        MinHeight="380"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        Closed="OnDialogClosed"
+        AutomationProperties.AutomationId="AccountsDialogWindow"
+        AutomationProperties.Name="Google Accounts">
+    <Window.Resources>
+        <SolidColorBrush x:Key="ReauthWarningBrush" Color="#FFB45309" />
+    </Window.Resources>
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Header & Sign In -->
+        <Grid Grid.Row="0" Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                <TextBlock Text="Google Drive Accounts (Optional)"
+                           FontSize="17"
+                           FontWeight="SemiBold" />
+                <TextBlock Text="DocuLife works 100% offline. Sign in to sync selected .docx files using the minimal drive.file scope."
+                           FontSize="12"
+                           Opacity="0.75"
+                           TextWrapping="Wrap"
+                           Margin="0,4,0,0" />
+            </StackPanel>
+            <Button x:Name="SignInButton"
+                    Grid.Column="1"
+                    Content="Sign in with Google"
+                    Padding="14,7"
+                    VerticalAlignment="Center"
+                    Focusable="True"
+                    Click="OnSignInClick"
+                    AutomationProperties.AutomationId="AccountsSignInButton"
+                    AutomationProperties.Name="Sign in with Google"
+                    ToolTip="Sign in using your default browser via Google OAuth" />
+        </Grid>
+
+        <!-- Inline Status / Feedback Banner -->
+        <Border x:Name="StatusBanner"
+                Grid.Row="1"
+                Visibility="Collapsed"
+                Padding="10,8"
+                Margin="0,0,0,10"
+                CornerRadius="6"
+                BorderThickness="1"
+                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                Background="#222563EB"
+                AutomationProperties.AutomationId="AccountsStatusBanner">
+            <TextBlock x:Name="StatusBannerText"
+                       TextWrapping="Wrap"
+                       FontSize="12"
+                       AutomationProperties.AutomationId="AccountsStatusBannerText" />
+        </Border>
+
+        <!-- Admin-Blocked Banner -->
+        <Border x:Name="AdminBlockedBanner"
+                Grid.Row="2"
+                Visibility="Collapsed"
+                Padding="12,10"
+                Margin="0,0,0,10"
+                CornerRadius="6"
+                BorderThickness="1"
+                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                Background="#33D97706"
+                AutomationProperties.AutomationId="AccountsAdminBlockedBanner"
+                AutomationProperties.Name="Organization Blocked Google Drive Access">
+            <StackPanel>
+                <TextBlock x:Name="AdminBlockedMessageText"
+                           TextWrapping="Wrap"
+                           FontWeight="SemiBold"
+                           FontSize="12"
+                           Margin="0,0,0,8"
+                           AutomationProperties.AutomationId="AccountsAdminBlockedMessage" />
+                <StackPanel Orientation="Horizontal">
+                    <Button x:Name="CopyClientIdButton"
+                            Content="Copy Client ID"
+                            Padding="10,4"
+                            Margin="0,0,8,0"
+                            Focusable="True"
+                            Click="OnCopyClientIdClick"
+                            AutomationProperties.AutomationId="AccountsCopyClientIdButton"
+                            AutomationProperties.Name="Copy OAuth Client ID"
+                            ToolTip="Copy the OAuth Client ID to your clipboard for your Workspace administrator" />
+                    <Button x:Name="AdminGuideButton"
+                            Content="Admin Guide"
+                            Padding="10,4"
+                            Focusable="True"
+                            Click="OnAdminGuideClick"
+                            AutomationProperties.AutomationId="AccountsAdminGuideButton"
+                            AutomationProperties.Name="Open Admin Guide"
+                            ToolTip="Open the Google Workspace Admin Allowlist Guide in your browser" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- Accounts List -->
+        <ListBox x:Name="AccountsList"
+                 Grid.Row="3"
+                 HorizontalContentAlignment="Stretch"
+                 AutomationProperties.AutomationId="AccountsList"
+                 AutomationProperties.Name="Signed-In Google Accounts">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <Border Padding="8,8"
+                            BorderThickness="0,0,0,1"
+                            BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding Account.DisplayName}"
+                                               FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding AccountTypeLabel}"
+                                               FontSize="11"
+                                               Opacity="0.7"
+                                               Margin="8,2,0,0" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding Account.Email}"
+                                           FontSize="12"
+                                           Opacity="0.8" />
+                                <TextBlock Text="Re-sign in required (access revoked)"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource ReauthWarningBrush}"
+                                           Visibility="{Binding ReauthVisibility}"
+                                           Margin="0,3,0,0" />
+                            </StackPanel>
+
+                            <Button Grid.Column="1"
+                                    Content="Re-sign in"
+                                    Padding="10,4"
+                                    Margin="0,0,6,0"
+                                    VerticalAlignment="Center"
+                                    Focusable="True"
+                                    IsEnabled="{Binding IsActionEnabled}"
+                                    Visibility="{Binding ReauthVisibility}"
+                                    Tag="{Binding}"
+                                    Click="OnReauthAccountClick"
+                                    AutomationProperties.AutomationId="{Binding ReauthButtonAutomationId}"
+                                    AutomationProperties.Name="{Binding ReauthButtonName}"
+                                    ToolTip="Re-authenticate this Google account" />
+
+                            <Button Grid.Column="2"
+                                    Content="Sign out"
+                                    Padding="10,4"
+                                    VerticalAlignment="Center"
+                                    Focusable="True"
+                                    IsEnabled="{Binding IsActionEnabled}"
+                                    Tag="{Binding}"
+                                    Click="OnSignOutAccountClick"
+                                    AutomationProperties.AutomationId="{Binding SignOutButtonAutomationId}"
+                                    AutomationProperties.Name="{Binding SignOutButtonName}"
+                                    ToolTip="Sign out and remove encrypted local token" />
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+
+        <TextBlock x:Name="EmptyStateText"
+                   Grid.Row="3"
+                   Text="No Google accounts signed in. DocuLife works completely offline without an account."
+                   HorizontalAlignment="Center"
+                   VerticalAlignment="Center"
+                   TextAlignment="Center"
+                   TextWrapping="Wrap"
+                   Margin="24"
+                   Opacity="0.7"
+                   Visibility="Collapsed"
+                   AutomationProperties.AutomationId="AccountsEmptyText" />
+
+        <!-- Footer -->
+        <StackPanel Grid.Row="4"
+                    Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    Margin="0,14,0,0">
+            <Button x:Name="CloseButton"
+                    Content="Close"
+                    IsCancel="True"
+                    MinWidth="88"
+                    Padding="14,6"
+                    Focusable="True"
+                    AutomationProperties.AutomationId="AccountsCloseButton"
+                    AutomationProperties.Name="Close Accounts Dialog"
+                    ToolTip="Close Google Accounts" />
+        </StackPanel>
+    </Grid>
+</Window>
